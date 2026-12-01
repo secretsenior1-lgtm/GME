@@ -414,12 +414,39 @@ let isEditingHud = false;
 
 // ================= 6. END-TO-END AIRPLANE & PARACHUTE (360° VIEW) =================
 const airplaneGroup = new THREE.Group();
-const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 4.2, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 }));
+const fuselage = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.32, 0.45, 4.2, 12),
+  new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 })
+);
 fuselage.rotation.x = Math.PI / 2;
-const wings = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.08, 0.9), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.4 }));
-const tail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.45), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
-tail.position.set(0, 0.2, 1.8);
-airplaneGroup.add(fuselage, wings, tail);
+
+// Nose cone at +Z (lookAt points +Z forward)
+const nose = new THREE.Mesh(
+  new THREE.ConeGeometry(0.32, 1.0, 12),
+  new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.3 })
+);
+nose.rotation.x = Math.PI / 2;
+nose.position.set(0, 0, 2.55);
+
+const wings = new THREE.Mesh(
+  new THREE.BoxGeometry(4.8, 0.08, 0.9),
+  new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.4 })
+);
+
+// Tail at -Z (back of plane)
+const tail = new THREE.Mesh(
+  new THREE.BoxGeometry(1.6, 0.08, 0.45),
+  new THREE.MeshStandardMaterial({ color: 0xef4444 })
+);
+tail.position.set(0, 0.2, -1.85);
+
+const tailFin = new THREE.Mesh(
+  new THREE.BoxGeometry(0.08, 0.75, 0.55),
+  new THREE.MeshStandardMaterial({ color: 0xef4444 })
+);
+tailFin.position.set(0, 0.45, -1.85);
+
+airplaneGroup.add(fuselage, nose, wings, tail, tailFin);
 airplaneGroup.visible = false;
 scene.add(airplaneGroup);
 
@@ -445,7 +472,7 @@ const planeState = {
   dir: new THREE.Vector3(),
   totalDist: 100,
   traveled: 0,
-  speed: 14
+  speed: 6
 };
 
 function startAirplaneDrop() {
@@ -453,7 +480,6 @@ function startAirplaneDrop() {
   const cz = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
   const altitude = Math.max(24, mapBounds.maxY + 18);
 
-  // Pick a random end-to-end flight path across the actual map bounds
   const paths = [
     [new THREE.Vector3(mapBounds.minX, altitude, cz), new THREE.Vector3(mapBounds.maxX, altitude, cz)],
     [new THREE.Vector3(mapBounds.maxX, altitude, cz), new THREE.Vector3(mapBounds.minX, altitude, cz)],
@@ -462,13 +488,15 @@ function startAirplaneDrop() {
     [new THREE.Vector3(mapBounds.minX, altitude, mapBounds.minZ), new THREE.Vector3(mapBounds.maxX, altitude, mapBounds.maxZ)],
     [new THREE.Vector3(mapBounds.maxX, altitude, mapBounds.minZ), new THREE.Vector3(mapBounds.minX, altitude, mapBounds.maxZ)]
   ];
+
   const chosen = paths[Math.floor(Math.random() * paths.length)];
   planeState.start.copy(chosen[0]);
   planeState.end.copy(chosen[1]);
   planeState.pos.copy(planeState.start);
   planeState.dir.subVectors(planeState.end, planeState.start).normalize();
-  planeState.totalDist = planeState.start.distanceTo(planeState.end);
+  planeState.totalDist = Math.max(40, planeState.start.distanceTo(planeState.end));
   planeState.traveled = 0;
+  planeState.speed = planeState.totalDist / 25; // Always takes 25s from one end to the other
 
   airplaneGroup.position.copy(planeState.pos);
   airplaneGroup.lookAt(planeState.end);
@@ -477,6 +505,7 @@ function startAirplaneDrop() {
 
   player.dropState = 'plane';
   player.pos.copy(planeState.pos);
+  player.yaw = Math.atan2(-planeState.dir.x, -planeState.dir.z);
   player.pitch = -0.3;
   if (playerModel.group) playerModel.group.visible = false;
 
@@ -484,28 +513,6 @@ function startAirplaneDrop() {
   ejectBtn.style.display = 'block';
   chuteBtn.style.display = 'none';
 }
-
-function ejectFromPlane() {
-  if (player.dropState !== 'plane') return;
-  player.dropState = 'falling';
-  player.velY = -1.5;
-  if (playerModel.group) playerModel.group.visible = true;
-  ejectBtn.style.display = 'none';
-  chuteBtn.style.display = 'block';
-  playTone('sawtooth', 180, 90, 0.25, 0.15);
-}
-
-function openParachute() {
-  if (player.dropState !== 'falling') return;
-  player.dropState = 'parachute';
-  parachuteMesh.visible = true;
-  chuteBtn.style.display = 'none';
-  playTone('sine', 300, 620, 0.22, 0.18);
-}
-
-ejectBtn.onclick = ejectFromPlane;
-chuteBtn.onclick = openParachute;
-
 // ================= 7. WEAPONS, GROUND LOOT & BOTS =================
 const WEAPONS = [
   { name: 'AK-47', mag: 30, ammo: 30, dmg: 34, headDmg: 115, rate: 0.12, auto: true, pellets: 1, spread: 0.008, scopeFov: 44, color: 0x222222 },
@@ -865,78 +872,61 @@ function resetJoy(e) {
 joyZone.addEventListener('touchend', resetJoy);
 joyZone.addEventListener('touchcancel', resetJoy);
 
-// Full-screen 360° touch look (works in plane, falling, parachute, and ground!)
-document.getElementById('aimZone').addEventListener('touchstart', (e) => {
+// Full-screen 360° touch look (works in plane, falling, parachute, and ground)
+const aimZoneEl = document.getElementById('aimZone');
+
+aimZoneEl.addEventListener('touchstart', (e) => {
   if (isEditingHud) return;
+  e.preventDefault();
   const t = e.changedTouches[0];
   aimTouchId = t.identifier;
   lastTouchAim = { x: t.clientX, y: t.clientY };
-});
-document.getElementById('aimZone').addEventListener('touchmove', (e) => {
+}, { passive: false });
+
+aimZoneEl.addEventListener('touchmove', (e) => {
   if (isEditingHud || !lastTouchAim || !player.isPlaying) return;
+  e.preventDefault();
   for (const t of e.changedTouches) {
     if (t.identifier === aimTouchId) {
-      const sens = player.isScoped ? 0.003 : 0.0055;
+      const sens = player.isScoped ? 0.003 : 0.006;
       player.yaw -= (t.clientX - lastTouchAim.x) * sens;
-      player.pitch = Math.max(-1.15, Math.min(1.15, player.pitch - (t.clientY - lastTouchAim.y) * sens));
+      player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - (t.clientY - lastTouchAim.y) * sens));
       lastTouchAim = { x: t.clientX, y: t.clientY };
     }
   }
-});
-
-const mSprintBtn = document.getElementById('mSprint');
-mSprintBtn.addEventListener('touchstart', (e) => {
-  if (isEditingHud) return;
-  e.preventDefault();
-  manualSprint = !manualSprint;
-  mSprintBtn.classList.toggle('active', manualSprint);
 }, { passive: false });
 
-const mFireBtn = document.getElementById('mFire');
-let fireTouchId = null, lastFireTouch = null;
-
-mFireBtn.addEventListener('touchstart', (e) => {
-  if (isEditingHud) return;
-  e.preventDefault();
-  const t = e.changedTouches[0];
-  fireTouchId = t.identifier;
-  lastFireTouch = { x: t.clientX, y: t.clientY };
-  player.mouseDown = true;
-  mFireBtn.classList.add('firing');
-  tryShoot();
-}, { passive: false });
-
-mFireBtn.addEventListener('touchmove', (e) => {
-  if (isEditingHud || !lastFireTouch || !player.isPlaying) return;
-  e.preventDefault();
+function stopAimTouch(e) {
   for (const t of e.changedTouches) {
-    if (t.identifier === fireTouchId) {
-      const sens = player.isScoped ? 0.0032 : 0.0062;
-      player.yaw -= (t.clientX - lastFireTouch.x) * sens;
-      player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch - (t.clientY - lastFireTouch.y) * sens));
-      lastFireTouch = { x: t.clientX, y: t.clientY };
-    }
-  }
-}, { passive: false });
-
-function stopFireTouch(e) {
-  for (const t of e.changedTouches) {
-    if (t.identifier === fireTouchId) {
-      fireTouchId = null; lastFireTouch = null;
-      player.mouseDown = false;
-      mFireBtn.classList.remove('firing');
+    if (t.identifier === aimTouchId) {
+      aimTouchId = null;
+      lastTouchAim = null;
     }
   }
 }
-mFireBtn.addEventListener('touchend', stopFireTouch);
-mFireBtn.addEventListener('touchcancel', stopFireTouch);
+aimZoneEl.addEventListener('touchend', stopAimTouch);
+aimZoneEl.addEventListener('touchcancel', stopAimTouch);
 
-document.getElementById('mScope').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); player.isScoped = !player.isScoped; updateScopeVisuals(); } });
-document.getElementById('mJump').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); if (player.isGrounded && player.dropState === 'ground') { player.velY = 0.65; player.isGrounded = false; } } });
-document.getElementById('mCrouch').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); player.isCrouching = !player.isCrouching; stanceText.textContent = player.isCrouching ? 'CROUCH' : 'STAND'; } });
-document.getElementById('mGloo').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); deployGlooWall(); } });
-document.getElementById('mMed').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); startMedkit(); } });
-document.getElementById('mReload').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); WEAPONS[player.weaponIdx].ammo = WEAPONS[player.weaponIdx].mag; updateHUD(); } });
+// Desktop fallback: allow click-and-drag 360° look when pointer lock is not active (e.g., in plane/chute)
+let isMouseDraggingLook = false;
+let lastMouseLook = null;
+window.addEventListener('mousedown', (e) => {
+  if (!player.isPlaying || document.pointerLockElement || e.target.closest('button')) return;
+  if (e.button === 0) {
+    isMouseDraggingLook = true;
+    lastMouseLook = { x: e.clientX, y: e.clientY };
+  }
+});
+window.addEventListener('mousemove', (e) => {
+  if (!isMouseDraggingLook || !lastMouseLook || !player.isPlaying || document.pointerLockElement) return;
+  player.yaw -= (e.clientX - lastMouseLook.x) * 0.005;
+  player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - (e.clientY - lastMouseLook.y) * 0.005));
+  lastMouseLook = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mouseup', () => {
+  isMouseDraggingLook = false;
+  lastMouseLook = null;
+});
 
 // ================= 10. FAST RAYCASTING & COMBAT =================
 const raycaster = new THREE.Raycaster(), botRay = new THREE.Raycaster(), groundRay = new THREE.Raycaster(), wallRay = new THREE.Raycaster();
