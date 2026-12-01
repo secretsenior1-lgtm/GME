@@ -316,7 +316,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     openModal('ADD FRIEND', `
       <div class="ff-list">
         <p style="font-size:13px;color:#ccc;">Enter a Player Nickname or UID to send a friend request:</p>
-        <input id="newFriendInput" class="ff-input" type="text" placeholder="e.g. CYBER_KING or 1246889977" maxlength="16" />
+        <input id="newFriendInput" class="ff-input" type="text" placeholder="e.g. CYBER_KING or 7600942728" maxlength="16" />
         <button class="ff-action-btn gold-btn" id="confirmAddFriend">ADD FRIEND</button>
       </div>
     `);
