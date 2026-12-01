@@ -1,7 +1,8 @@
-export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggleMobile, toggleGraphics }) {
+export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, toggleSound, toggleMobile, toggleGraphics }) {
   const state = {
     coins: 25387,
     diamonds: 400,
+    squad: 'solo',
     selectedMode: { name: 'BR-RANKED', map: 'Bermuda', bots: 8 },
     equippedOutfit: 0x1e88e5,
     equippedGunSkin: { 'AK-47': 0x222222, 'M1887': 0x5d4037, 'AWM': 0x2e7d32 },
@@ -29,6 +30,11 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     ]
   };
 
+  window.addLobbyCoins = (amount) => {
+    state.coins += amount;
+    updateUI();
+  };
+
   const modal = document.getElementById('ffModal');
   const modalTitle = document.getElementById('ffModalTitle');
   const modalBody = document.getElementById('ffModalBody');
@@ -48,8 +54,9 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     t.className = 'ff-toast';
     t.textContent = msg;
     document.body.appendChild(t);
-    setTimeout(() => t.remove(), 2400);
+    setTimeout(() => t.remove(), 2200);
   }
+  window.showGameToast = showToast;
 
   function openModal(title, html) {
     modalTitle.textContent = title;
@@ -57,6 +64,19 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     modal.style.display = 'flex';
   }
   document.getElementById('ffModalClose').onclick = () => (modal.style.display = 'none');
+
+  // ================= SOLO / DUO / SQUAD SWITCHING =================
+  const squadBtns = document.querySelectorAll('#squadSwitch .sq-btn');
+  squadBtns.forEach((btn) => {
+    btn.onclick = () => {
+      squadBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.squad = btn.dataset.squad;
+      if (applySquad) applySquad(state.squad);
+      const label = state.squad === 'solo' ? 'SOLO (1 Player)' : state.squad === 'duo' ? 'DUO (2 Players)' : 'SQUAD (4 Players)';
+      showToast(`Lobby switched to ${label}`);
+    };
+  });
 
   // ================= 1. DIAMOND TOP-UP =================
   const diamondPacks = [
@@ -176,9 +196,6 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
         state.equippedGunSkin[s.weapon] = s.color;
         const w = WEAPONS.find((x) => x.name === s.weapon);
         if (w) w.color = s.color;
-        if (playerModel.gunBody && playerModel.gunBody.material) {
-          playerModel.gunBody.material.color.setHex(s.color);
-        }
         showToast(`${s.name} Equipped!`);
         openWeapons();
       };
@@ -276,7 +293,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     });
   }
 
-  // ================= 8. FRIENDS, ADD FRIEND & DRAWER =================
+  // ================= 8. FRIENDS =================
   function renderFriends() {
     const el = document.getElementById('friendList');
     el.innerHTML = state.friends.map((f, idx) => `
@@ -316,7 +333,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     openModal('ADD FRIEND', `
       <div class="ff-list">
         <p style="font-size:13px;color:#ccc;">Enter a Player Nickname or UID to send a friend request:</p>
-        <input id="newFriendInput" class="ff-input" type="text" placeholder="e.g. CYBER_KING or 7600942728" maxlength="16" />
+        <input id="newFriendInput" class="ff-input" type="text" placeholder="e.g. CYBER_KING or 1246889977" maxlength="16" />
         <button class="ff-action-btn gold-btn" id="confirmAddFriend">ADD FRIEND</button>
       </div>
     `);
@@ -377,7 +394,6 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     document.getElementById('setGfx').onclick = () => { const mode = toggleGraphics(); showToast(`Graphics set to ${mode}`); };
   }
 
-  // Wire all buttons
   document.getElementById('btnDiamondTopUp').onclick = openDiamondTopUp;
   document.getElementById('btnStore').onclick = openStore;
   document.getElementById('btnEvents').onclick = openEvents;

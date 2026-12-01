@@ -438,3 +438,104 @@ body { overflow: hidden; background: #07090f; user-select: none; touch-action: n
   background: rgba(255, 30, 0, 0.92);
   box-shadow: 0 0 24px rgba(255, 174, 0, 0.95);
 }
+/* ================= REALISTIC LOBBY BACKDROP & BATTLE SATURATION ================= */
+body.in-lobby {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(255, 165, 0, 0.28) 0%, rgba(15, 23, 42, 0.85) 55%, #050810 100%),
+    linear-gradient(135deg, #0b132b 0%, #1c2541 45%, #3a2318 100%);
+}
+body.in-battle canvas {
+  filter: saturate(1.38) contrast(1.06);
+}
+
+/* ================= LAUNCH PLAY OVERLAY ================= */
+#launchOverlay {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at center, #1b283d 0%, #070b14 100%);
+}
+.launch-card {
+  text-align: center; padding: 36px 48px; border-radius: 12px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+}
+.launch-logo { font-size: 36px; font-weight: 900; font-style: italic; color: #fff; letter-spacing: 2px; }
+.launch-logo span { color: #ffae00; }
+.launch-sub { color: #94a3b8; font-size: 13px; margin: 10px 0 24px; }
+#launchPlayBtn {
+  padding: 16px 56px; font-size: 20px; font-weight: 900; letter-spacing: 3px;
+  color: #111; background: linear-gradient(135deg, #ffd600, #ff8f00);
+  border: none; border-radius: 8px; cursor: pointer;
+  box-shadow: 0 0 30px rgba(255, 174, 0, 0.6);
+}
+
+/* ================= REALISTIC LOBBY GLASSMORPHISM ================= */
+.ff-top-bar, .ff-side-btn, .ff-nav-btn, .friend-drawer, .ff-mode-card {
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+
+/* ================= MOBILE MAP DOWNLOAD GATE ================= */
+#mapDownloadBox {
+  width: 225px; padding: 10px 12px; border-radius: 8px;
+  background: rgba(10, 15, 28, 0.92); border: 1px solid rgba(56, 189, 248, 0.5);
+  display: flex; flex-direction: column; gap: 6px;
+}
+#mapProgressText { font-size: 11px; font-weight: 800; color: #38bdf8; text-align: center; }
+.map-progress-track { width: 100%; height: 7px; background: rgba(255, 255, 255, 0.12); border-radius: 999px; overflow: hidden; }
+#mapProgressFill { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #facc15); transition: width 0.15s linear; }
+#downloadMapBtn {
+  width: 100%; padding: 8px; font-size: 12px; font-weight: 900; letter-spacing: 1px;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff; border: none; border-radius: 5px; cursor: pointer;
+}
+#startMatchBtn:disabled { opacity: 0.4; filter: grayscale(0.85); cursor: not-allowed; box-shadow: none; }
+#startMatchBtn.start-ready { animation: pulseStartBtn 1.4s infinite ease-in-out; }
+@keyframes pulseStartBtn {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 20px rgba(255, 174, 0, 0.65); }
+  50% { transform: scale(1.03); box-shadow: 0 0 34px rgba(255, 214, 0, 1); }
+}
+
+/* ================= IN-GAME PAUSE & CUSTOM HUD EDITOR ================= */
+.hud-pause-btn {
+  pointer-events: auto; background: rgba(15, 23, 42, 0.85); color: #ffae00;
+  border: 1px solid #ffae00; border-radius: 6px; padding: 6px 12px;
+  font-size: 16px; font-weight: 900; cursor: pointer;
+}
+.hud-edit-btn {
+  padding: 12px 24px; font-size: 16px; font-weight: 900; border: none; border-radius: 6px;
+  cursor: pointer; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff;
+}
+#hudEditorBar {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60;
+  background: rgba(10, 15, 28, 0.94); border: 2px solid #38bdf8; border-radius: 10px;
+  padding: 10px 18px; color: #fff; flex-direction: column; align-items: center; gap: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+}
+.hud-ed-title { font-size: 12px; font-weight: 800; color: #38bdf8; }
+.hud-ed-controls { display: flex; align-items: center; gap: 12px; font-size: 12px; font-weight: 700; }
+.hud-ed-btn { padding: 6px 12px; border: none; border-radius: 5px; font-weight: 800; cursor: pointer; background: #334155; color: #fff; }
+.hud-ed-btn.save { background: #00e676; color: #05101a; }
+.editing-hud .hud-editable { border: 2px dashed #38bdf8 !important; cursor: move; }
+.hud-selected { border: 3px solid #ffae00 !important; box-shadow: 0 0 18px #ffae00 !important; }
+
+/* ================= AIRPLANE / PARACHUTE CONTROLS ================= */
+#airdropControls {
+  position: fixed; right: 28px; top: 45%; transform: translateY(-50%); z-index: 20;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: auto;
+}
+#altitudeText {
+  background: rgba(0, 0, 0, 0.75); color: #ffae00; padding: 6px 12px;
+  border-radius: 6px; font-size: 12px; font-weight: 900; border: 1px solid #ffae00;
+}
+.air-btn {
+  padding: 14px 26px; font-size: 16px; font-weight: 900; letter-spacing: 1px;
+  background: linear-gradient(135deg, #ffd600, #ff6f00); color: #111;
+  border: 2px solid #fff; border-radius: 10px; cursor: pointer;
+  box-shadow: 0 0 22px rgba(255, 174, 0, 0.8);
+}
+
+/* ================= SPRINT & DRAGGABLE FIRE BUTTON ================= */
+.m-sprint { left: 58px; bottom: 162px; width: 58px; height: 58px; border-color: #38bdf8; color: #38bdf8; font-size: 10px; }
+.m-sprint.active { background: rgba(56, 189, 248, 0.85); color: #05101a; box-shadow: 0 0 18px rgba(56, 189, 248, 0.9); }
+.m-fire.firing { transform: scale(1.08); background: rgba(255, 30, 0, 0.92); box-shadow: 0 0 24px rgba(255, 174, 0, 0.95); }

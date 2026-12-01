@@ -6,7 +6,7 @@
     <title>FF Browser 3D — Lobby & Battle</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body class="in-lobby">
     <!-- ================= LAUNCH PLAY OVERLAY ================= -->
     <div id="launchOverlay">
       <div class="launch-card">
@@ -18,7 +18,6 @@
 
     <!-- ================= MAIN LOBBY ================= -->
     <div id="lobby">
-      <!-- TOP BAR -->
       <div class="ff-top-bar">
         <div class="ff-top-left">
           <div class="ff-profile">
@@ -50,14 +49,12 @@
         </div>
       </div>
 
-      <!-- LEFT MENU -->
       <div class="ff-left-menu">
         <button class="ff-side-btn" id="btnStore"><span>🛒</span> STORE</button>
         <button class="ff-side-btn" id="btnEvents"><span>📅</span> EVENTS <span class="mini-dot"></span></button>
         <button class="ff-side-btn" id="btnMissions"><span>📋</span> MISSIONS <span class="mini-dot"></span></button>
       </div>
 
-      <!-- RIGHT COLLAPSIBLE FRIEND BAR -->
       <div id="friendDrawer" class="friend-drawer">
         <button id="toggleFriendBar" class="drawer-toggle" title="Hide / Show Friends">▶</button>
         <div class="drawer-header">
@@ -67,7 +64,6 @@
         <div id="friendList" class="friend-list"></div>
       </div>
 
-      <!-- BOTTOM BAR -->
       <div class="ff-bottom-bar">
         <div class="ff-bottom-left">
           <button class="ff-nav-btn" id="btnVault">🎒 VAULT</button>
@@ -89,7 +85,6 @@
             </div>
           </div>
 
-          <!-- MOBILE MAP DOWNLOAD BOX -->
           <div id="mapDownloadBox" style="display: none;">
             <div id="mapProgressText">Download Map First (54 MB)</div>
             <div class="map-progress-track">
@@ -129,7 +124,20 @@
       <p id="overlaySub">Click Resume to jump back in</p>
       <div class="overlay-btns">
         <button id="playBtn">RESUME</button>
+        <button id="customHudBtn" class="hud-edit-btn">⚙ CUSTOM HUD</button>
         <button id="backLobbyBtn" class="sec-btn">LOBBY</button>
+      </div>
+    </div>
+
+    <!-- CUSTOM HUD EDITOR BAR -->
+    <div id="hudEditorBar" style="display: none;">
+      <div class="hud-ed-title">CUSTOM HUD — Tap a button to resize, drag anywhere</div>
+      <div class="hud-ed-controls">
+        <label>Size: <span id="hudSizeVal">100%</span>
+          <input type="range" id="hudSizeSlider" min="60" max="160" value="100" />
+        </label>
+        <button id="hudResetBtn" class="hud-ed-btn">RESET</button>
+        <button id="hudSaveBtn" class="hud-ed-btn save">SAVE & EXIT</button>
       </div>
     </div>
 
@@ -147,12 +155,20 @@
         <div class="stat">ALIVE: <span id="aliveCount">9</span></div>
         <div class="stat">KILLS: <span id="killCount">0</span></div>
         <div class="stat zone-warn" id="zoneStatus">SAFE ZONE</div>
+        <button id="hudPauseBtn" class="hud-pause-btn" title="Pause / Settings">⏸</button>
       </div>
 
       <div id="killFeed"></div>
       <div id="crosshair"><span class="dot"></span></div>
       <div id="hitMarker"></div>
       <div id="damageContainer"></div>
+
+      <!-- AIRPLANE / PARACHUTE CONTROLS -->
+      <div id="airdropControls" style="display: none;">
+        <div id="altitudeText">ALTITUDE: 25m</div>
+        <button id="ejectBtn" class="air-btn">🪂 JUMP</button>
+        <button id="chuteBtn" class="air-btn" style="display: none;">☂ OPEN CHUTE</button>
+      </div>
 
       <div id="healBarBox">
         <div class="heal-label">USING MEDKIT...</div>
@@ -161,7 +177,7 @@
 
       <div class="bottom-bar">
         <div class="utility-col">
-          <div class="util-btn">[G] GLOO: <span id="glooCount">3</span></div>
+          <div class="util-btn">[G] GLOO: <span id="glooCount">∞</span></div>
           <div class="util-btn">[H] MEDKIT: <span id="medCount">2</span></div>
         </div>
 
@@ -189,16 +205,16 @@
       </div>
 
       <div id="mobileControls" style="display: none;">
-        <div id="joyZone"><div id="joyKnob"></div></div>
+        <div id="joyZone" class="hud-editable"><div id="joyKnob"></div></div>
         <div id="aimZone"></div>
-        <button class="m-btn m-sprint" id="mSprint">SPRINT</button>
-        <button class="m-btn m-fire" id="mFire">FIRE</button>
-        <button class="m-btn m-scope" id="mScope">SCOPE</button>
-        <button class="m-btn m-jump" id="mJump">JUMP</button>
-        <button class="m-btn m-crouch" id="mCrouch">CROUCH</button>
-        <button class="m-btn m-gloo" id="mGloo">GLOO</button>
-        <button class="m-btn m-med" id="mMed">MED</button>
-        <button class="m-btn m-reload" id="mReload">R</button>
+        <button class="m-btn m-sprint hud-editable" id="mSprint">SPRINT</button>
+        <button class="m-btn m-fire hud-editable" id="mFire">FIRE</button>
+        <button class="m-btn m-scope hud-editable" id="mScope">SCOPE</button>
+        <button class="m-btn m-jump hud-editable" id="mJump">JUMP</button>
+        <button class="m-btn m-crouch hud-editable" id="mCrouch">CROUCH</button>
+        <button class="m-btn m-gloo hud-editable" id="mGloo">GLOO</button>
+        <button class="m-btn m-med hud-editable" id="mMed">MED</button>
+        <button class="m-btn m-reload hud-editable" id="mReload">R</button>
       </div>
     </div>
 
