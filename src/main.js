@@ -103,10 +103,11 @@ const battleMap = new THREE.Group(); battleMap.visible = false; scene.add(battle
 const glooWalls = [], mapSurfaces = [], lootItems = [];
 const gltfLoader = new GLTFLoader();
 
-// World-Space Map Bounds
-const mapBounds = { minX: -110, maxX: 110, minY: 0, maxY: 16, minZ: -110, maxZ: 110 };
+// World-Space Map Bounds & Playable Terrain Anchor
+const mapBounds = { minX: -110, maxX: 110, minY: 0, maxY: 20, minZ: -110, maxZ: 110 };
+const spawnAnchor = new THREE.Vector3(0, 0, 0);
 
-// ================= 4. MAP FETCH, RE-CENTERING & BOUNDARY DETECTION =================
+// ================= 4. MAP FETCH, RE-CENTERING & TERRAIN ANCHOR =================
 let isMapDownloaded = false;
 const mapDownloadBox = document.getElementById('mapDownloadBox');
 const downloadMapBtn = document.getElementById('downloadMapBtn');
@@ -154,20 +155,41 @@ async function downloadAndLoadMap() {
       object.position.set(-center.x, -rawBox.min.y, -center.z);
       object.updateMatrixWorld(true);
 
+      let largestMesh = null;
+      let largestArea = 0;
+
       object.traverse((child) => {
         if (child.isMesh) {
           child.castShadow = false;
           child.receiveShadow = ultraGraphics;
-          if (child.material && child.material.color) {
-            child.material.color.offsetHSL(0, 0.18, 0.03);
+          if (child.material) {
+            // DoubleSide ensures raycasts & visuals never pass through the map
+            if (Array.isArray(child.material)) {
+              child.material.forEach((m) => {
+                m.side = THREE.DoubleSide;
+                if (m.color) m.color.offsetHSL(0, 0.18, 0.03);
+              });
+            } else {
+              child.material.side = THREE.DoubleSide;
+              if (child.material.color) child.material.color.offsetHSL(0, 0.18, 0.03);
+            }
           }
           mapSurfaces.push(child);
+
+          // Track the largest ground/terrain mesh so we always spawn on solid land
+          const mBox = new THREE.Box3().setFromObject(child);
+          const mSize = mBox.getSize(new THREE.Vector3());
+          const area = mSize.x * mSize.z;
+          if (area > largestArea) {
+            largestArea = area;
+            largestMesh = child;
+          }
         }
       });
+
       battleMap.add(object);
       URL.revokeObjectURL(blobUrl);
 
-      // Update invisible boundary around the newly centered map
       const box = new THREE.Box3().setFromObject(object);
       if (isFinite(box.min.x) && (box.max.x - box.min.x) > 10) {
         const margin = 3.5;
@@ -179,6 +201,15 @@ async function downloadAndLoadMap() {
         mapBounds.maxZ = box.max.z - margin;
       }
 
+      // Compute guaranteed solid-ground anchor on the largest terrain mesh
+      if (largestMesh) {
+        const tBox = new THREE.Box3().setFromObject(largestMesh);
+        const tCenter = tBox.getCenter(new THREE.Vector3());
+        spawnAnchor.copy(findSafeSpawnPoint(tCenter.x, tCenter.z));
+      } else {
+        spawnAnchor.copy(findSafeSpawnPoint(0, 0));
+      }
+
       isMapDownloaded = true;
       mapProgressFill.style.width = '100%';
       mapProgressText.textContent = 'Map Ready!';
@@ -187,7 +218,6 @@ async function downloadAndLoadMap() {
       startMatchBtn.classList.add('start-ready');
       setTimeout(() => { mapDownloadBox.style.display = 'none'; }, 1000);
 
-      // If match already started before map finished loading, snap player & bots to map
       if (!player.inLobby) {
         placePlayerAtMapCenter();
         spawnBots(selectedBotCount);
@@ -443,13 +473,12 @@ function spawnGroundLoot() {
     { type: 'coin', label: 'FF COINS', color: 0xffd600 }
   ];
 
-  const spanX = Math.max(40, (mapBounds.maxX - mapBounds.minX) * 0.75);
-  const spanZ = Math.max(40, (mapBounds.maxZ - mapBounds.minZ) * 0.75);
-
   for (let i = 0; i < 32; i++) {
     const def = types[i % types.length];
-    const lx = clampToMapX((Math.random() - 0.5) * spanX);
-    const lz = clampToMapZ((Math.random() - 0.5) * spanZ);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 4 + Math.random() * 45;
+    const lx = clampToMapX(spawnAnchor.x + Math.cos(angle) * dist);
+    const lz = clampToMapZ(spawnAnchor.z + Math.sin(angle) * dist);
     const pt = findSafeSpawnPoint(lx, lz);
 
     const group = new THREE.Group();
@@ -481,17 +510,13 @@ const BOT_STOP_DISTANCES = [11, 15, 21, 35];
 function spawnBots(count) {
   bots.forEach((b) => battleMap.remove(b.model.group));
   bots.length = 0;
-  const spanX = Math.max(40, (mapBounds.maxX - mapBounds.minX) * 0.7);
-  const spanZ = Math.max(40, (mapBounds.maxZ - mapBounds.minZ) * 0.7);
 
   for (let i = 0; i < count; i++) {
     const group = createCharacterInstance(0xc62828, false);
-    let bx, bz, tries = 0;
-    do {
-      bx = clampToMapX((Math.random() - 0.5) * spanX);
-      bz = clampToMapZ((Math.random() - 0.5) * spanZ);
-      tries++;
-    } while (Math.hypot(bx, bz) < 16 && tries < 20);
+    const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.5;
+    const dist = 16 + Math.random() * 34;
+    const bx = clampToMapX(spawnAnchor.x + Math.cos(angle) * dist);
+    const bz = clampToMapZ(spawnAnchor.z + Math.sin(angle) * dist);
 
     const pt = findSafeSpawnPoint(bx, bz);
     group.position.copy(pt);
@@ -879,45 +904,57 @@ document.getElementById('mGloo').addEventListener('touchstart', (e) => { if (!is
 document.getElementById('mMed').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); startMedkit(); } });
 document.getElementById('mReload').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); WEAPONS[player.weaponIdx].ammo = WEAPONS[player.weaponIdx].mag; updateHUD(); } });
 
-// ================= 9. FAST RAYCASTING, SAFE CENTER SPAWN & COMBAT =================
+// ================= 9. SOLID-GROUND RAYCASTING, SAFE SPAWN & COMBAT =================
 const raycaster = new THREE.Raycaster(), botRay = new THREE.Raycaster(), groundRay = new THREE.Raycaster(), wallRay = new THREE.Raycaster();
 wallRay.far = player.radius + 0.15;
-groundRay.far = 120;
 
 const hitMarker = document.getElementById('hitMarker'), damageContainer = document.getElementById('damageContainer'), killFeed = document.getElementById('killFeed'), miniCtx = document.getElementById('minimap').getContext('2d');
 
+// Always keeps characters OVER the map (climbs hills & rescues if ever below surface)
 function getGroundHeightFast(x, z, currentY) {
-  if (mapSurfaces.length === 0) return 0;
-  groundRay.set(new THREE.Vector3(x, currentY + 0.4, z), new THREE.Vector3(0, -1, 0));
-  const hits = groundRay.intersectObjects(mapSurfaces, false);
-  return hits.length > 0 ? hits[0].point.y : 0;
+  if (mapSurfaces.length === 0) return currentY;
+
+  // 1. Local check: starts 2.5 units above feet so player climbs hills/ramps smoothly
+  groundRay.far = 25;
+  groundRay.set(new THREE.Vector3(x, currentY + 2.5, z), new THREE.Vector3(0, -1, 0));
+  const localHits = groundRay.intersectObjects(mapSurfaces, false);
+  if (localHits.length > 0) return localHits[0].point.y;
+
+  // 2. Rescue check: cast from high above the map so player never clips underneath
+  groundRay.far = 600;
+  groundRay.set(new THREE.Vector3(x, mapBounds.maxY + 80, z), new THREE.Vector3(0, -1, 0));
+  const rescueHits = groundRay.intersectObjects(mapSurfaces, false);
+  if (rescueHits.length > 0) return rescueHits[0].point.y;
+
+  return null;
 }
 
 function findSafeSpawnPoint(startX = 0, startZ = 0) {
   if (mapSurfaces.length === 0) return new THREE.Vector3(startX, 0, startZ);
 
-  const prevFar = groundRay.far;
-  groundRay.far = 500;
-  const rayTop = mapBounds.maxY + 50;
+  groundRay.far = 600;
+  const rayTop = mapBounds.maxY + 80;
+  const radii = [0, 4, 10, 20, 35, 50];
 
-  const offsets = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [8, 8], [-8, 8], [8, -8], [-8, -8]];
-  for (const [ox, oz] of offsets) {
-    const x = clampToMapX(startX + ox);
-    const z = clampToMapZ(startZ + oz);
-    groundRay.set(new THREE.Vector3(x, rayTop, z), new THREE.Vector3(0, -1, 0));
-    const hits = groundRay.intersectObjects(mapSurfaces, false);
-    if (hits.length > 0) {
-      groundRay.far = prevFar;
-      return new THREE.Vector3(x, hits[0].point.y + 0.05, z);
+  for (const r of radii) {
+    const steps = r === 0 ? 1 : 8;
+    for (let s = 0; s < steps; s++) {
+      const ang = (s / steps) * Math.PI * 2;
+      const x = clampToMapX(startX + Math.cos(ang) * r);
+      const z = clampToMapZ(startZ + Math.sin(ang) * r);
+      groundRay.set(new THREE.Vector3(x, rayTop, z), new THREE.Vector3(0, -1, 0));
+      const hits = groundRay.intersectObjects(mapSurfaces, false);
+      if (hits.length > 0) {
+        return new THREE.Vector3(x, hits[0].point.y + 0.08, z);
+      }
     }
   }
 
-  groundRay.far = prevFar;
   return new THREE.Vector3(startX, 0, startZ);
 }
 
 function placePlayerAtMapCenter() {
-  const spawn = findSafeSpawnPoint(0, 0);
+  const spawn = findSafeSpawnPoint(spawnAnchor.x, spawnAnchor.z);
   player.pos.copy(spawn);
   cachedPlayerGroundY = spawn.y;
   player.velY = 0;
@@ -976,17 +1013,19 @@ function tryShoot() {
 
 function drawMinimap() {
   miniCtx.clearRect(0, 0, 150, 150);
-  const scale = 135 / Math.max(80, mapBounds.maxX - mapBounds.minX, mapBounds.maxZ - mapBounds.minZ);
+  const scale = 1.2;
   miniCtx.fillStyle = '#ff3b3b';
   bots.forEach((b) => {
     if (b.hp > 0) {
-      miniCtx.beginPath();
-      miniCtx.arc(75 + b.model.group.position.x * scale, 75 + b.model.group.position.z * scale, 3, 0, Math.PI * 2);
-      miniCtx.fill();
+      const mx = 75 + (b.model.group.position.x - player.pos.x) * scale;
+      const mz = 75 + (b.model.group.position.z - player.pos.z) * scale;
+      if (mx > 4 && mx < 146 && mz > 4 && mz < 146) {
+        miniCtx.beginPath(); miniCtx.arc(mx, mz, 3, 0, Math.PI * 2); miniCtx.fill();
+      }
     }
   });
   miniCtx.save();
-  miniCtx.translate(75 + player.pos.x * scale, 75 + player.pos.z * scale);
+  miniCtx.translate(75, 75);
   miniCtx.rotate(-player.yaw);
   miniCtx.fillStyle = '#ffae00';
   miniCtx.beginPath(); miniCtx.moveTo(0, -6); miniCtx.lineTo(-4, 5); miniCtx.lineTo(4, 5); miniCtx.closePath(); miniCtx.fill();
@@ -1023,7 +1062,7 @@ function collidesWithWall(x, z, currentY) {
   if (x <= mapBounds.minX || x >= mapBounds.maxX || z <= mapBounds.minZ || z >= mapBounds.maxZ) return true;
   if (mapSurfaces.length === 0) return false;
   const dirs = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
-  const origin = new THREE.Vector3(x, currentY + 0.1, z);
+  const origin = new THREE.Vector3(x, currentY + 0.14, z);
   for (let i = 0; i < dirs.length; i++) {
     wallRay.set(origin, dirs[i]);
     if (wallRay.intersectObjects(mapSurfaces, false).length > 0) return true;
@@ -1089,7 +1128,9 @@ function animate() {
       const nz = clampToMapZ(player.pos.z + move.z);
       if (!collidesWithWall(nx, player.pos.z, player.pos.y)) player.pos.x = nx;
       if (!collidesWithWall(player.pos.x, nz, player.pos.y)) player.pos.z = nz;
-      cachedPlayerGroundY = getGroundHeightFast(player.pos.x, player.pos.z, player.pos.y);
+
+      const gY = getGroundHeightFast(player.pos.x, player.pos.z, player.pos.y);
+      if (gY !== null) cachedPlayerGroundY = gY;
 
       if (playerModel.group.userData.mixer) {
         if (playerModel.group.userData.idleAction) playerModel.group.userData.idleAction.setEffectiveWeight(0);
@@ -1136,7 +1177,10 @@ function animate() {
       const toP = player.pos.clone().sub(bPos);
       const dist = toP.length();
 
-      if ((frameCount + idx) % 8 === 0) bPos.y = getGroundHeightFast(bPos.x, bPos.z, bPos.y);
+      if ((frameCount + idx) % 8 === 0) {
+        const bgY = getGroundHeightFast(bPos.x, bPos.z, bPos.y);
+        if (bgY !== null) bPos.y = bgY;
+      }
       b.model.group.rotation.y = Math.atan2(-toP.x, -toP.z);
 
       if (dist <= b.stopDist) {
