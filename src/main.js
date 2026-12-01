@@ -106,7 +106,7 @@ const gltfLoader = new GLTFLoader();
 // World-Space Map Bounds
 const mapBounds = { minX: -110, maxX: 110, minY: 0, maxY: 16, minZ: -110, maxZ: 110 };
 
-// ================= 4. MAP FETCH & BOUNDARY DETECTION =================
+// ================= 4. MAP FETCH, RE-CENTERING & BOUNDARY DETECTION =================
 let isMapDownloaded = false;
 const mapDownloadBox = document.getElementById('mapDownloadBox');
 const downloadMapBtn = document.getElementById('downloadMapBtn');
@@ -146,6 +146,14 @@ async function downloadAndLoadMap() {
       const object = gltf.scene;
       object.scale.setScalar(1);
       object.position.set(0, 0, 0);
+      object.updateMatrixWorld(true);
+
+      // Re-center the entire map so its middle is at (0, 0) and lowest point is y = 0
+      const rawBox = new THREE.Box3().setFromObject(object);
+      const center = rawBox.getCenter(new THREE.Vector3());
+      object.position.set(-center.x, -rawBox.min.y, -center.z);
+      object.updateMatrixWorld(true);
+
       object.traverse((child) => {
         if (child.isMesh) {
           child.castShadow = false;
@@ -157,9 +165,9 @@ async function downloadAndLoadMap() {
         }
       });
       battleMap.add(object);
-      object.updateMatrixWorld(true);
       URL.revokeObjectURL(blobUrl);
 
+      // Update invisible boundary around the newly centered map
       const box = new THREE.Box3().setFromObject(object);
       if (isFinite(box.min.x) && (box.max.x - box.min.x) > 10) {
         const margin = 3.5;
@@ -178,6 +186,13 @@ async function downloadAndLoadMap() {
       startMatchBtn.disabled = false;
       startMatchBtn.classList.add('start-ready');
       setTimeout(() => { mapDownloadBox.style.display = 'none'; }, 1000);
+
+      // If match already started before map finished loading, snap player & bots to map
+      if (!player.inLobby) {
+        placePlayerAtMapCenter();
+        spawnBots(selectedBotCount);
+        spawnGroundLoot();
+      }
     });
   } catch (error) {
     console.error('GLB Map failed:', error);
@@ -403,6 +418,7 @@ const player = {
 };
 
 let selectedBotCount = 8;
+let cachedPlayerGroundY = 0;
 const joyInput = { x: 0, y: 0, isSprinting: false };
 let manualSprint = false;
 let isEditingHud = false;
@@ -429,14 +445,12 @@ function spawnGroundLoot() {
 
   const spanX = Math.max(40, (mapBounds.maxX - mapBounds.minX) * 0.75);
   const spanZ = Math.max(40, (mapBounds.maxZ - mapBounds.minZ) * 0.75);
-  const cx = (mapBounds.minX + mapBounds.maxX) * 0.5;
-  const cz = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
 
   for (let i = 0; i < 32; i++) {
     const def = types[i % types.length];
-    const lx = clampToMapX(cx + (Math.random() - 0.5) * spanX);
-    const lz = clampToMapZ(cz + (Math.random() - 0.5) * spanZ);
-    const ly = getGroundHeightFast(lx, lz, mapBounds.maxY + 10);
+    const lx = clampToMapX((Math.random() - 0.5) * spanX);
+    const lz = clampToMapZ((Math.random() - 0.5) * spanZ);
+    const pt = findSafeSpawnPoint(lx, lz);
 
     const group = new THREE.Group();
     const geom = def.type === 'coin'
@@ -454,7 +468,7 @@ function spawnGroundLoot() {
     beam.position.y = 0.42;
 
     group.add(body, beam);
-    group.position.set(lx, ly, lz);
+    group.position.copy(pt);
     battleMap.add(group);
     lootItems.push({ ...def, mesh: group, collected: false });
   }
@@ -469,20 +483,18 @@ function spawnBots(count) {
   bots.length = 0;
   const spanX = Math.max(40, (mapBounds.maxX - mapBounds.minX) * 0.7);
   const spanZ = Math.max(40, (mapBounds.maxZ - mapBounds.minZ) * 0.7);
-  const cx = (mapBounds.minX + mapBounds.maxX) * 0.5;
-  const cz = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
 
   for (let i = 0; i < count; i++) {
     const group = createCharacterInstance(0xc62828, false);
     let bx, bz, tries = 0;
     do {
-      bx = clampToMapX(cx + (Math.random() - 0.5) * spanX);
-      bz = clampToMapZ(cz + (Math.random() - 0.5) * spanZ);
+      bx = clampToMapX((Math.random() - 0.5) * spanX);
+      bz = clampToMapZ((Math.random() - 0.5) * spanZ);
       tries++;
-    } while (Math.hypot(bx - cx, bz - cz) < 16 && tries < 20);
+    } while (Math.hypot(bx, bz) < 16 && tries < 20);
 
-    const by = getGroundHeightFast(bx, bz, mapBounds.maxY + 10);
-    group.position.set(bx, by, bz);
+    const pt = findSafeSpawnPoint(bx, bz);
+    group.position.copy(pt);
     battleMap.add(group);
     bots.push({
       name: botNames[i % botNames.length],
@@ -867,10 +879,10 @@ document.getElementById('mGloo').addEventListener('touchstart', (e) => { if (!is
 document.getElementById('mMed').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); startMedkit(); } });
 document.getElementById('mReload').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); WEAPONS[player.weaponIdx].ammo = WEAPONS[player.weaponIdx].mag; updateHUD(); } });
 
-// ================= 9. FAST RAYCASTING & COMBAT =================
+// ================= 9. FAST RAYCASTING, SAFE CENTER SPAWN & COMBAT =================
 const raycaster = new THREE.Raycaster(), botRay = new THREE.Raycaster(), groundRay = new THREE.Raycaster(), wallRay = new THREE.Raycaster();
 wallRay.far = player.radius + 0.15;
-groundRay.far = 65;
+groundRay.far = 120;
 
 const hitMarker = document.getElementById('hitMarker'), damageContainer = document.getElementById('damageContainer'), killFeed = document.getElementById('killFeed'), miniCtx = document.getElementById('minimap').getContext('2d');
 
@@ -879,6 +891,41 @@ function getGroundHeightFast(x, z, currentY) {
   groundRay.set(new THREE.Vector3(x, currentY + 0.4, z), new THREE.Vector3(0, -1, 0));
   const hits = groundRay.intersectObjects(mapSurfaces, false);
   return hits.length > 0 ? hits[0].point.y : 0;
+}
+
+function findSafeSpawnPoint(startX = 0, startZ = 0) {
+  if (mapSurfaces.length === 0) return new THREE.Vector3(startX, 0, startZ);
+
+  const prevFar = groundRay.far;
+  groundRay.far = 500;
+  const rayTop = mapBounds.maxY + 50;
+
+  const offsets = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [8, 8], [-8, 8], [8, -8], [-8, -8]];
+  for (const [ox, oz] of offsets) {
+    const x = clampToMapX(startX + ox);
+    const z = clampToMapZ(startZ + oz);
+    groundRay.set(new THREE.Vector3(x, rayTop, z), new THREE.Vector3(0, -1, 0));
+    const hits = groundRay.intersectObjects(mapSurfaces, false);
+    if (hits.length > 0) {
+      groundRay.far = prevFar;
+      return new THREE.Vector3(x, hits[0].point.y + 0.05, z);
+    }
+  }
+
+  groundRay.far = prevFar;
+  return new THREE.Vector3(startX, 0, startZ);
+}
+
+function placePlayerAtMapCenter() {
+  const spawn = findSafeSpawnPoint(0, 0);
+  player.pos.copy(spawn);
+  cachedPlayerGroundY = spawn.y;
+  player.velY = 0;
+  player.isGrounded = true;
+  if (playerModel.group) {
+    playerModel.group.visible = true;
+    playerModel.group.position.copy(player.pos);
+  }
 }
 
 function addKillFeed(k, v, w) { const el = document.createElement('div'); el.className = 'kill-msg'; el.innerHTML = `${k} [${w}] <span>${v}</span>`; killFeed.appendChild(el); setTimeout(() => el.remove(), 4000); }
@@ -929,19 +976,17 @@ function tryShoot() {
 
 function drawMinimap() {
   miniCtx.clearRect(0, 0, 150, 150);
-  const cx = (mapBounds.minX + mapBounds.maxX) * 0.5;
-  const cz = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
   const scale = 135 / Math.max(80, mapBounds.maxX - mapBounds.minX, mapBounds.maxZ - mapBounds.minZ);
   miniCtx.fillStyle = '#ff3b3b';
   bots.forEach((b) => {
     if (b.hp > 0) {
       miniCtx.beginPath();
-      miniCtx.arc(75 + (b.model.group.position.x - cx) * scale, 75 + (b.model.group.position.z - cz) * scale, 3, 0, Math.PI * 2);
+      miniCtx.arc(75 + b.model.group.position.x * scale, 75 + b.model.group.position.z * scale, 3, 0, Math.PI * 2);
       miniCtx.fill();
     }
   });
   miniCtx.save();
-  miniCtx.translate(75 + (player.pos.x - cx) * scale, 75 + (player.pos.z - cz) * scale);
+  miniCtx.translate(75 + player.pos.x * scale, 75 + player.pos.z * scale);
   miniCtx.rotate(-player.yaw);
   miniCtx.fillStyle = '#ffae00';
   miniCtx.beginPath(); miniCtx.moveTo(0, -6); miniCtx.lineTo(-4, 5); miniCtx.lineTo(4, 5); miniCtx.closePath(); miniCtx.fill();
@@ -958,26 +1003,13 @@ function endGame(won) {
 }
 
 function resetGame() {
-  // Always spawn player at the exact center of the map on the ground
-  const cx = (mapBounds.minX + mapBounds.maxX) * 0.5;
-  const cz = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
-  const startY = getGroundHeightFast(cx, cz, mapBounds.maxY + 10);
-
-  player.pos.set(cx, startY, cz);
-  cachedPlayerGroundY = startY;
-  player.velY = 0;
-  player.isGrounded = true;
+  placePlayerAtMapCenter();
   player.yaw = 0;
   player.pitch = 0;
   player.hp = 200;
   player.kills = 0;
   player.medCount = 2;
   player.isGameOver = false;
-
-  if (playerModel.group) {
-    playerModel.group.visible = true;
-    playerModel.group.position.copy(player.pos);
-  }
 
   WEAPONS.forEach((w) => (w.ammo = w.mag));
   glooWalls.forEach((g) => battleMap.remove(g.mesh)); glooWalls.length = 0;
@@ -1012,7 +1044,7 @@ function updateHUD() {
 }
 
 const clock = new THREE.Clock();
-let idleTimer = 0, frameCount = 0, cachedPlayerGroundY = 0;
+let idleTimer = 0, frameCount = 0;
 
 function animate() {
   requestAnimationFrame(animate);
