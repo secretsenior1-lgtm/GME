@@ -395,11 +395,11 @@ function buildFallbackCharacter(shirtColor) {
 
 const playerModel = { group: new THREE.Group(), muzzle: null };
 const player = {
-  name: 'PLAYER_01', pos: new THREE.Vector3(0, 0, 0), velY: 0, yaw: 0, pitch: -0.35,
+  name: 'PLAYER_01', pos: new THREE.Vector3(0, 0, 0), velY: 0, yaw: 0, pitch: 0,
   hp: 200, kills: 0, weaponIdx: 0, medCount: 2,
   isHealing: false, healTimer: 0, isGrounded: true, isCrouching: false, isScoped: false,
   inLobby: true, isPlaying: false, isGameOver: false, mouseDown: false, lastShot: 0,
-  radius: 0.15, dropState: 'ground'
+  radius: 0.15
 };
 
 let selectedBotCount = 8;
@@ -407,133 +407,7 @@ const joyInput = { x: 0, y: 0, isSprinting: false };
 let manualSprint = false;
 let isEditingHud = false;
 
-// ================= 6. END-TO-END AIRPLANE & PARACHUTE (360° VIEW) =================
-const airplaneGroup = new THREE.Group();
-const fuselage = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.32, 0.45, 4.2, 12),
-  new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 })
-);
-fuselage.rotation.x = Math.PI / 2;
-
-const nose = new THREE.Mesh(
-  new THREE.ConeGeometry(0.32, 1.0, 12),
-  new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.3 })
-);
-nose.rotation.x = Math.PI / 2;
-nose.position.set(0, 0, 2.55);
-
-const wings = new THREE.Mesh(
-  new THREE.BoxGeometry(4.8, 0.08, 0.9),
-  new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.4 })
-);
-
-const tail = new THREE.Mesh(
-  new THREE.BoxGeometry(1.6, 0.08, 0.45),
-  new THREE.MeshStandardMaterial({ color: 0xef4444 })
-);
-tail.position.set(0, 0.2, -1.85);
-
-const tailFin = new THREE.Mesh(
-  new THREE.BoxGeometry(0.08, 0.75, 0.55),
-  new THREE.MeshStandardMaterial({ color: 0xef4444 })
-);
-tailFin.position.set(0, 0.45, -1.85);
-
-airplaneGroup.add(fuselage, nose, wings, tail, tailFin);
-airplaneGroup.visible = false;
-scene.add(airplaneGroup);
-
-const parachuteMesh = new THREE.Group();
-const canopy = new THREE.Mesh(
-  new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  new THREE.MeshStandardMaterial({ color: 0xffae00, side: THREE.DoubleSide, roughness: 0.6 })
-);
-canopy.position.y = 0.55;
-parachuteMesh.add(canopy);
-parachuteMesh.visible = false;
-scene.add(parachuteMesh);
-
-const airdropControls = document.getElementById('airdropControls');
-const ejectBtn = document.getElementById('ejectBtn');
-const chuteBtn = document.getElementById('chuteBtn');
-const altitudeText = document.getElementById('altitudeText');
-
-const planeState = {
-  pos: new THREE.Vector3(),
-  start: new THREE.Vector3(),
-  end: new THREE.Vector3(),
-  dir: new THREE.Vector3(),
-  totalDist: 100,
-  traveled: 0,
-  speed: 6
-};
-
-function startAirplaneDrop() {
-  const cx = (mapBounds.minX + mapBounds.maxX) * 0.5;
-  const cz = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
-  const centerGroundY = getGroundHeightFast(cx, cz, mapBounds.maxY + 10);
-  const altitude = centerGroundY + 11;
-
-  const paths = [
-    [new THREE.Vector3(mapBounds.minX, altitude, cz), new THREE.Vector3(mapBounds.maxX, altitude, cz)],
-    [new THREE.Vector3(mapBounds.maxX, altitude, cz), new THREE.Vector3(mapBounds.minX, altitude, cz)],
-    [new THREE.Vector3(cx, altitude, mapBounds.minZ), new THREE.Vector3(cx, altitude, mapBounds.maxZ)],
-    [new THREE.Vector3(cx, altitude, mapBounds.maxZ), new THREE.Vector3(cx, altitude, mapBounds.minZ)],
-    [new THREE.Vector3(mapBounds.minX, altitude, mapBounds.minZ), new THREE.Vector3(mapBounds.maxX, altitude, mapBounds.maxZ)],
-    [new THREE.Vector3(mapBounds.maxX, altitude, mapBounds.minZ), new THREE.Vector3(mapBounds.minX, altitude, mapBounds.maxZ)]
-  ];
-
-  const chosen = paths[Math.floor(Math.random() * paths.length)];
-  planeState.start.copy(chosen[0]);
-  planeState.end.copy(chosen[1]);
-  planeState.pos.copy(planeState.start);
-  planeState.dir.subVectors(planeState.end, planeState.start).normalize();
-  planeState.totalDist = Math.max(40, planeState.start.distanceTo(planeState.end));
-  planeState.traveled = 0;
-  planeState.speed = planeState.totalDist / 25;
-
-  airplaneGroup.position.copy(planeState.pos);
-  airplaneGroup.lookAt(planeState.end);
-  airplaneGroup.visible = true;
-  parachuteMesh.visible = false;
-
-  player.dropState = 'plane';
-  player.pos.copy(planeState.pos);
-  player.yaw = Math.atan2(-planeState.dir.x, -planeState.dir.z);
-  player.pitch = -0.35;
-  if (playerModel.group) playerModel.group.visible = false;
-
-  airdropControls.style.display = 'flex';
-  ejectBtn.style.display = 'block';
-  chuteBtn.style.display = 'none';
-}
-
-function ejectFromPlane(e) {
-  if (e) { e.preventDefault(); e.stopPropagation(); }
-  if (player.dropState !== 'plane') return;
-  player.dropState = 'falling';
-  player.velY = -1.2;
-  if (playerModel.group) playerModel.group.visible = true;
-  ejectBtn.style.display = 'none';
-  chuteBtn.style.display = 'block';
-  playTone('sawtooth', 180, 90, 0.25, 0.15);
-}
-
-function openParachute(e) {
-  if (e) { e.preventDefault(); e.stopPropagation(); }
-  if (player.dropState !== 'falling') return;
-  player.dropState = 'parachute';
-  parachuteMesh.visible = true;
-  chuteBtn.style.display = 'none';
-  playTone('sine', 300, 620, 0.22, 0.18);
-}
-
-ejectBtn.addEventListener('touchstart', ejectFromPlane, { passive: false });
-ejectBtn.addEventListener('click', ejectFromPlane);
-chuteBtn.addEventListener('touchstart', openParachute, { passive: false });
-chuteBtn.addEventListener('click', openParachute);
-
-// ================= 7. WEAPONS, GROUND LOOT & BOTS =================
+// ================= 6. WEAPONS, GROUND LOOT & BOTS =================
 const WEAPONS = [
   { name: 'AK-47', mag: 30, ammo: 30, dmg: 34, headDmg: 115, rate: 0.12, auto: true, pellets: 1, spread: 0.008, scopeFov: 44, color: 0x222222 },
   { name: 'M1887', mag: 2, ammo: 2, dmg: 26, headDmg: 55, rate: 0.55, auto: false, pellets: 6, spread: 0.065, scopeFov: 56, color: 0x5d4037 },
@@ -600,8 +474,13 @@ function spawnBots(count) {
 
   for (let i = 0; i < count; i++) {
     const group = createCharacterInstance(0xc62828, false);
-    const bx = clampToMapX(cx + (Math.random() - 0.5) * spanX);
-    const bz = clampToMapZ(cz + (Math.random() - 0.5) * spanZ);
+    let bx, bz, tries = 0;
+    do {
+      bx = clampToMapX(cx + (Math.random() - 0.5) * spanX);
+      bz = clampToMapZ(cz + (Math.random() - 0.5) * spanZ);
+      tries++;
+    } while (Math.hypot(bx - cx, bz - cz) < 16 && tries < 20);
+
     const by = getGroundHeightFast(bx, bz, mapBounds.maxY + 10);
     group.position.set(bx, by, bz);
     battleMap.add(group);
@@ -618,7 +497,7 @@ function spawnBots(count) {
 function clampToMapX(x) { return Math.max(mapBounds.minX, Math.min(mapBounds.maxX, x)); }
 function clampToMapZ(z) { return Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z)); }
 
-// ================= 8. ENVIRONMENT, PAUSE & CUSTOM HUD EDITOR =================
+// ================= 7. ENVIRONMENT, PAUSE & CUSTOM HUD EDITOR =================
 const lobbyEl = document.getElementById('lobby'), hudEl = document.getElementById('hud'), overlayEl = document.getElementById('overlay'), mobileControlsEl = document.getElementById('mobileControls');
 function updateMobileUI() { mobileControlsEl.style.display = (mobileMode || isEditingHud) && !player.inLobby ? 'block' : 'none'; }
 
@@ -629,8 +508,6 @@ function setEnvironment(inLobby) {
   battleMap.visible = !inLobby;
   lobbyRimLight.visible = inLobby;
   lobbyFill.visible = inLobby;
-  airplaneGroup.visible = false;
-  parachuteMesh.visible = false;
   scene.background = inLobby ? null : new THREE.Color(0x64b5f6);
   scene.fog.color.setHex(inLobby ? 0x101828 : 0x81d4fa);
   scene.fog.density = inLobby ? 0.015 : 0.0045;
@@ -673,9 +550,8 @@ document.getElementById('playBtn').onclick = () => {
   if (mobileMode) player.isPlaying = true; else document.body.requestPointerLock();
 };
 document.getElementById('backLobbyBtn').onclick = () => {
-  player.inLobby = true; player.isPlaying = false; player.dropState = 'ground';
-  player.pos.set(0, 0, 0); player.yaw = 0;
-  airdropControls.style.display = 'none';
+  player.inLobby = true; player.isPlaying = false;
+  player.pos.set(0, 0, 0); player.yaw = 0; player.pitch = 0;
   setEnvironment(true);
   overlayEl.style.display = 'none'; hudEl.style.display = 'none'; lobbyEl.style.display = 'block';
 };
@@ -763,7 +639,7 @@ editableBtns.forEach((el) => {
   window.addEventListener('mouseup', endDrag);
 });
 
-// ================= 9. WEAPON SWITCHING (1/2/3), GLOO WALL & CONTROLS =================
+// ================= 8. WEAPON SWITCHING (1/2/3), GLOO WALL & CONTROLS =================
 const keys = {};
 const crosshair = document.getElementById('crosshair'), sniperScope = document.getElementById('sniperScope'), stanceText = document.getElementById('stanceText');
 
@@ -792,12 +668,12 @@ function updateScopeVisuals() {
   const isAWM = player.weaponIdx === 2;
   sniperScope.style.display = player.isScoped && isAWM ? 'block' : 'none';
   crosshair.style.display = player.isScoped && isAWM ? 'none' : 'flex';
-  if (playerModel.group && player.dropState === 'ground') playerModel.group.visible = !(player.isScoped && isAWM);
+  if (playerModel.group) playerModel.group.visible = !(player.isScoped && isAWM);
   crosshair.classList.toggle('scoped', player.isScoped);
 }
 
 function deployGlooWall() {
-  if (!player.isPlaying || player.dropState !== 'ground') return;
+  if (!player.isPlaying) return;
   playTone('sine', 220, 620, 0.14);
   const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const pos = player.pos.clone().addScaledVector(forward, 0.42);
@@ -828,8 +704,6 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' || e.code === 'Numpad1') selectWeapon(0);
   if (e.code === 'Digit2' || e.code === 'Numpad2') selectWeapon(1);
   if (e.code === 'Digit3' || e.code === 'Numpad3') selectWeapon(2);
-  if (e.code === 'Space' && player.dropState === 'plane') { ejectFromPlane(); return; }
-  if (e.code === 'Space' && player.dropState === 'falling') { openParachute(); return; }
   if (e.code === 'KeyG') deployGlooWall();
   if (e.code === 'KeyH') startMedkit();
   if (e.code === 'KeyR') { WEAPONS[player.weaponIdx].ammo = WEAPONS[player.weaponIdx].mag; updateHUD(); }
@@ -847,7 +721,7 @@ document.addEventListener('mousemove', (e) => {
   if (!player.isPlaying || mobileMode) return;
   const sens = player.isScoped ? (player.weaponIdx === 2 ? 0.0005 : 0.0012) : 0.0022;
   player.yaw -= e.movementX * sens;
-  player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - e.movementY * sens));
+  player.pitch = Math.max(-1.0, Math.min(1.0, player.pitch - e.movementY * sens));
 });
 window.addEventListener('mousedown', (e) => { if (!player.isPlaying || mobileMode) return; if (e.button === 2) { player.isScoped = true; updateScopeVisuals(); } if (e.button === 0 && document.pointerLockElement) { player.mouseDown = true; tryShoot(); } });
 window.addEventListener('mouseup', (e) => { if (e.button === 2) { player.isScoped = false; updateScopeVisuals(); } if (e.button === 0) player.mouseDown = false; });
@@ -892,7 +766,6 @@ function resetJoy(e) {
 joyZone.addEventListener('touchend', resetJoy);
 joyZone.addEventListener('touchcancel', resetJoy);
 
-// Global 360° touch drag (plane, free-fall, parachute, ground)
 window.addEventListener('touchstart', (e) => {
   if (isEditingHud || player.inLobby || !player.isPlaying) return;
   if (e.target.closest('button, input, #joyZone, .w-slot, .ff-modal-box')) return;
@@ -909,7 +782,7 @@ window.addEventListener('touchmove', (e) => {
       e.preventDefault();
       const sens = player.isScoped ? 0.003 : 0.0065;
       player.yaw -= (t.clientX - lastTouchAim.x) * sens;
-      player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - (t.clientY - lastTouchAim.y) * sens));
+      player.pitch = Math.max(-1.0, Math.min(1.0, player.pitch - (t.clientY - lastTouchAim.y) * sens));
       lastTouchAim = { x: t.clientX, y: t.clientY };
     }
   }
@@ -925,23 +798,6 @@ function stopAimTouch(e) {
 }
 window.addEventListener('touchend', stopAimTouch);
 window.addEventListener('touchcancel', stopAimTouch);
-
-// Desktop click-and-drag 360° look fallback when pointer lock is inactive
-let isMouseDraggingLook = false, lastMouseLook = null;
-window.addEventListener('mousedown', (e) => {
-  if (!player.isPlaying || document.pointerLockElement || e.target.closest('button')) return;
-  if (e.button === 0) {
-    isMouseDraggingLook = true;
-    lastMouseLook = { x: e.clientX, y: e.clientY };
-  }
-});
-window.addEventListener('mousemove', (e) => {
-  if (!isMouseDraggingLook || !lastMouseLook || !player.isPlaying || document.pointerLockElement) return;
-  player.yaw -= (e.clientX - lastMouseLook.x) * 0.005;
-  player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - (e.clientY - lastMouseLook.y) * 0.005));
-  lastMouseLook = { x: e.clientX, y: e.clientY };
-});
-window.addEventListener('mouseup', () => { isMouseDraggingLook = false; lastMouseLook = null; });
 
 const mSprintBtn = document.getElementById('mSprint');
 mSprintBtn.addEventListener('touchstart', (e) => {
@@ -995,9 +851,7 @@ function handleMobileJump(e) {
   if (isEditingHud) return;
   e.preventDefault();
   e.stopPropagation();
-  if (player.dropState === 'plane') { ejectFromPlane(); return; }
-  if (player.dropState === 'falling') { openParachute(); return; }
-  if (player.isGrounded && player.dropState === 'ground') {
+  if (player.isGrounded) {
     player.velY = 1.15;
     player.isGrounded = false;
     player.isCrouching = false;
@@ -1013,7 +867,7 @@ document.getElementById('mGloo').addEventListener('touchstart', (e) => { if (!is
 document.getElementById('mMed').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); startMedkit(); } });
 document.getElementById('mReload').addEventListener('touchstart', (e) => { if (!isEditingHud) { e.preventDefault(); WEAPONS[player.weaponIdx].ammo = WEAPONS[player.weaponIdx].mag; updateHUD(); } });
 
-// ================= 10. FAST RAYCASTING & COMBAT =================
+// ================= 9. FAST RAYCASTING & COMBAT =================
 const raycaster = new THREE.Raycaster(), botRay = new THREE.Raycaster(), groundRay = new THREE.Raycaster(), wallRay = new THREE.Raycaster();
 wallRay.far = player.radius + 0.15;
 groundRay.far = 65;
@@ -1037,7 +891,6 @@ function showDamageNumber(pos, dmg, head) {
 function damageGlooWall(mesh, dmg) { const idx = glooWalls.findIndex((g) => g.mesh === mesh); if (idx === -1) return; glooWalls[idx].hp -= dmg; if (glooWalls[idx].hp <= 0) { battleMap.remove(glooWalls[idx].mesh); glooWalls.splice(idx, 1); } }
 
 function tryShoot() {
-  if (player.dropState !== 'ground') return;
   const now = performance.now() / 1000, w = WEAPONS[player.weaponIdx];
   if (now - player.lastShot < w.rate || w.ammo <= 0 || player.hp <= 0) return;
   if (player.isHealing) cancelMedkit();
@@ -1105,13 +958,32 @@ function endGame(won) {
 }
 
 function resetGame() {
-  player.hp = 200; player.kills = 0; player.medCount = 2; player.isGameOver = false;
+  // Always spawn player at the exact center of the map on the ground
+  const cx = (mapBounds.minX + mapBounds.maxX) * 0.5;
+  const cz = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
+  const startY = getGroundHeightFast(cx, cz, mapBounds.maxY + 10);
+
+  player.pos.set(cx, startY, cz);
+  cachedPlayerGroundY = startY;
+  player.velY = 0;
+  player.isGrounded = true;
+  player.yaw = 0;
+  player.pitch = 0;
+  player.hp = 200;
+  player.kills = 0;
+  player.medCount = 2;
+  player.isGameOver = false;
+
+  if (playerModel.group) {
+    playerModel.group.visible = true;
+    playerModel.group.position.copy(player.pos);
+  }
+
   WEAPONS.forEach((w) => (w.ammo = w.mag));
   glooWalls.forEach((g) => battleMap.remove(g.mesh)); glooWalls.length = 0;
   spawnBots(selectedBotCount);
   spawnGroundLoot();
   selectWeapon(0);
-  startAirplaneDrop();
   updateHUD();
 }
 
@@ -1163,171 +1035,113 @@ function animate() {
   }
 
   if (player.isPlaying && playerModel.group) {
-    if (player.dropState === 'plane') {
-      const step = planeState.speed * dt;
-      planeState.pos.addScaledVector(planeState.dir, step);
-      planeState.traveled += step;
-      airplaneGroup.position.copy(planeState.pos);
-      player.pos.copy(planeState.pos);
-      altitudeText.textContent = `IN AIRPLANE — DRAG 360° • TAP JUMP`;
-
-      if (planeState.traveled >= planeState.totalDist) ejectFromPlane();
-
-      const planeCamDist = 8.5;
-      const offset = new THREE.Vector3(
-        Math.sin(player.yaw) * Math.cos(player.pitch),
-        -Math.sin(player.pitch),
-        Math.cos(player.yaw) * Math.cos(player.pitch)
-      ).multiplyScalar(planeCamDist);
-      camera.position.copy(planeState.pos).add(offset);
-      camera.lookAt(planeState.pos);
-      if (frameCount % 3 === 0) drawMinimap();
-      renderer.render(scene, camera); return;
+    if (player.mouseDown && WEAPONS[player.weaponIdx].auto) tryShoot();
+    if (player.isHealing) {
+      player.healTimer += dt; document.getElementById('healFill').style.width = `${(player.healTimer / 2.5) * 100}%`;
+      if (player.healTimer >= 2.5) { player.hp = Math.min(200, player.hp + 75); player.medCount--; cancelMedkit(); updateHUD(); }
     }
 
-    if (player.dropState === 'falling' || player.dropState === 'parachute') {
-      const groundY = getGroundHeightFast(player.pos.x, player.pos.z, player.pos.y);
-      const heightAbove = Math.max(0, player.pos.y - groundY);
-      altitudeText.textContent = `ALTITUDE: ${Math.round(heightAbove)}m (DRAG 360°)`;
+    let speed = 1.7;
+    const isSprinting = keys['ShiftLeft'] || joyInput.isSprinting || manualSprint;
+    if (isSprinting && !player.isCrouching && !player.isScoped && !player.isHealing) speed = 3.0;
+    if (player.isCrouching || player.isScoped || player.isHealing) speed = 0.84;
 
-      if (player.dropState === 'falling' && heightAbove <= 4.0) openParachute();
+    const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)), move = new THREE.Vector3();
+    if (keys['KeyW']) move.add(forward); if (keys['KeyS']) move.sub(forward); if (keys['KeyA']) move.sub(right); if (keys['KeyD']) move.add(right);
+    if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) { move.addScaledVector(forward, -joyInput.y); move.addScaledVector(right, joyInput.x); }
+    else if (manualSprint) move.add(forward);
 
-      const descent = player.dropState === 'parachute' ? 2.2 : 5.5;
-      player.pos.y -= descent * dt;
+    if (move.lengthSq() > 0) {
+      move.normalize().multiplyScalar(speed * dt);
+      const nx = clampToMapX(player.pos.x + move.x);
+      const nz = clampToMapZ(player.pos.z + move.z);
+      if (!collidesWithWall(nx, player.pos.z, player.pos.y)) player.pos.x = nx;
+      if (!collidesWithWall(player.pos.x, nz, player.pos.y)) player.pos.z = nz;
+      cachedPlayerGroundY = getGroundHeightFast(player.pos.x, player.pos.z, player.pos.y);
 
-      const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-      const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-      const airMove = new THREE.Vector3();
-      if (keys['KeyW']) airMove.add(forward); if (keys['KeyS']) airMove.sub(forward);
-      if (keys['KeyA']) airMove.sub(right); if (keys['KeyD']) airMove.add(right);
-      if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) { airMove.addScaledVector(forward, -joyInput.y); airMove.addScaledVector(right, joyInput.x); }
-      if (airMove.lengthSq() > 0) {
-        airMove.normalize().multiplyScalar(4.2 * dt);
-        player.pos.x = clampToMapX(player.pos.x + airMove.x);
-        player.pos.z = clampToMapZ(player.pos.z + airMove.z);
+      if (playerModel.group.userData.mixer) {
+        if (playerModel.group.userData.idleAction) playerModel.group.userData.idleAction.setEffectiveWeight(0);
+        if (playerModel.group.userData.runAction) {
+          playerModel.group.userData.runAction.setEffectiveWeight(1);
+          playerModel.group.userData.runAction.timeScale = isSprinting ? 1.55 : 1.15;
+        }
       }
-
-      if (player.pos.y <= groundY) {
-        player.pos.y = groundY; player.velY = 0; player.isGrounded = true;
-        cachedPlayerGroundY = groundY;
-        player.dropState = 'ground';
-        parachuteMesh.visible = false;
-        airplaneGroup.visible = false;
-        airdropControls.style.display = 'none';
-      }
-
-      playerModel.group.position.copy(player.pos);
-      playerModel.group.rotation.y = player.yaw;
-      if (parachuteMesh.visible) { parachuteMesh.position.copy(player.pos); parachuteMesh.rotation.y = player.yaw; }
     } else {
-      if (player.mouseDown && WEAPONS[player.weaponIdx].auto) tryShoot();
-      if (player.isHealing) {
-        player.healTimer += dt; document.getElementById('healFill').style.width = `${(player.healTimer / 2.5) * 100}%`;
-        if (player.healTimer >= 2.5) { player.hp = Math.min(200, player.hp + 75); player.medCount--; cancelMedkit(); updateHUD(); }
+      if (playerModel.group.userData.mixer) {
+        if (playerModel.group.userData.idleAction) playerModel.group.userData.idleAction.setEffectiveWeight(1);
+        if (playerModel.group.userData.runAction) playerModel.group.userData.runAction.setEffectiveWeight(0);
       }
+    }
 
-      let speed = 1.7;
-      const isSprinting = keys['ShiftLeft'] || joyInput.isSprinting || manualSprint;
-      if (isSprinting && !player.isCrouching && !player.isScoped && !player.isHealing) speed = 3.0;
-      if (player.isCrouching || player.isScoped || player.isHealing) speed = 0.84;
+    if (playerModel.group.userData.mixer) playerModel.group.userData.mixer.update(dt);
 
-      const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)), move = new THREE.Vector3();
-      if (keys['KeyW']) move.add(forward); if (keys['KeyS']) move.sub(forward); if (keys['KeyA']) move.sub(right); if (keys['KeyD']) move.add(right);
-      if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) { move.addScaledVector(forward, -joyInput.y); move.addScaledVector(right, joyInput.x); }
-      else if (manualSprint) move.add(forward);
+    if (keys['Space'] && player.isGrounded) { player.velY = 1.15; player.isGrounded = false; player.isCrouching = false; stanceText.textContent = 'STAND'; }
+    player.velY -= 2.2 * dt; player.pos.y += player.velY * dt;
+    if (player.pos.y <= cachedPlayerGroundY) { player.pos.y = cachedPlayerGroundY; player.velY = 0; player.isGrounded = true; }
 
-      if (move.lengthSq() > 0) {
-        move.normalize().multiplyScalar(speed * dt);
-        const nx = clampToMapX(player.pos.x + move.x);
-        const nz = clampToMapZ(player.pos.z + move.z);
-        if (!collidesWithWall(nx, player.pos.z, player.pos.y)) player.pos.x = nx;
-        if (!collidesWithWall(player.pos.x, nz, player.pos.y)) player.pos.z = nz;
-        cachedPlayerGroundY = getGroundHeightFast(player.pos.x, player.pos.z, player.pos.y);
+    playerModel.group.position.copy(player.pos); playerModel.group.rotation.y = player.yaw;
 
-        if (playerModel.group.userData.mixer) {
-          if (playerModel.group.userData.idleAction) playerModel.group.userData.idleAction.setEffectiveWeight(0);
-          if (playerModel.group.userData.runAction) {
-            playerModel.group.userData.runAction.setEffectiveWeight(1);
-            playerModel.group.userData.runAction.timeScale = isSprinting ? 1.55 : 1.15;
-          }
-        }
-      } else {
-        if (playerModel.group.userData.mixer) {
-          if (playerModel.group.userData.idleAction) playerModel.group.userData.idleAction.setEffectiveWeight(1);
-          if (playerModel.group.userData.runAction) playerModel.group.userData.runAction.setEffectiveWeight(0);
-        }
+    for (let i = 0; i < lootItems.length; i++) {
+      const l = lootItems[i];
+      if (l.collected) continue;
+      l.mesh.rotation.y += dt * 1.8;
+      if (player.pos.distanceTo(l.mesh.position) < 0.75) {
+        l.collected = true;
+        battleMap.remove(l.mesh);
+        playTone('sine', 660, 1100, 0.12, 0.16);
+        if (l.type === 'gun') { selectWeapon(l.weaponIdx); WEAPONS[l.weaponIdx].ammo = WEAPONS[l.weaponIdx].mag; }
+        else if (l.type === 'ammo') { WEAPONS.forEach((w) => (w.ammo = w.mag)); }
+        else if (l.type === 'medkit') { player.medCount++; }
+        else if (l.type === 'coin' && window.addLobbyCoins) { window.addLobbyCoins(250); }
+        if (window.showGameToast) window.showGameToast(`Picked up ${l.label}!`);
+        updateHUD();
       }
+    }
 
-      if (playerModel.group.userData.mixer) playerModel.group.userData.mixer.update(dt);
+    bots.forEach((b, idx) => {
+      if (b.hp <= 0) return;
+      const bPos = b.model.group.position;
+      const toP = player.pos.clone().sub(bPos);
+      const dist = toP.length();
 
-      if (keys['Space'] && player.isGrounded) { player.velY = 1.15; player.isGrounded = false; player.isCrouching = false; stanceText.textContent = 'STAND'; }
-      player.velY -= 2.2 * dt; player.pos.y += player.velY * dt;
-      if (player.pos.y <= cachedPlayerGroundY) { player.pos.y = cachedPlayerGroundY; player.velY = 0; player.isGrounded = true; }
+      if ((frameCount + idx) % 8 === 0) bPos.y = getGroundHeightFast(bPos.x, bPos.z, bPos.y);
+      b.model.group.rotation.y = Math.atan2(-toP.x, -toP.z);
 
-      playerModel.group.position.copy(player.pos); playerModel.group.rotation.y = player.yaw;
-
-      for (let i = 0; i < lootItems.length; i++) {
-        const l = lootItems[i];
-        if (l.collected) continue;
-        l.mesh.rotation.y += dt * 1.8;
-        if (player.pos.distanceTo(l.mesh.position) < 0.75) {
-          l.collected = true;
-          battleMap.remove(l.mesh);
-          playTone('sine', 660, 1100, 0.12, 0.16);
-          if (l.type === 'gun') { selectWeapon(l.weaponIdx); WEAPONS[l.weaponIdx].ammo = WEAPONS[l.weaponIdx].mag; }
-          else if (l.type === 'ammo') { WEAPONS.forEach((w) => (w.ammo = w.mag)); }
-          else if (l.type === 'medkit') { player.medCount++; }
-          else if (l.type === 'coin' && window.addLobbyCoins) { window.addLobbyCoins(250); }
-          if (window.showGameToast) window.showGameToast(`Picked up ${l.label}!`);
-          updateHUD();
-        }
-      }
-
-      bots.forEach((b, idx) => {
-        if (b.hp <= 0) return;
-        const bPos = b.model.group.position;
-        const toP = player.pos.clone().sub(bPos);
-        const dist = toP.length();
-
-        if ((frameCount + idx) % 8 === 0) bPos.y = getGroundHeightFast(bPos.x, bPos.z, bPos.y);
-        b.model.group.rotation.y = Math.atan2(-toP.x, -toP.z);
-
-        if (dist <= b.stopDist) {
-          if (b.hp > 5 && player.hp > 5 && now - b.lastShot > 1.25) {
-            const orig = bPos.clone().add(new THREE.Vector3(0, 0.18, 0));
-            const tgt = player.pos.clone().add(new THREE.Vector3(0, 0.18, 0));
-            botRay.set(orig, tgt.clone().sub(orig).normalize());
-            botRay.far = dist;
-            const bh = botRay.intersectObjects(glooWalls.map((g) => g.mesh), false);
-            b.lastShot = now;
-            if (bh.length > 0) {
-              spawnTracer(orig, bh[0].point, 0xff3b3b);
-              damageGlooWall(bh[0].object, 35);
-            } else {
-              spawnTracer(orig, tgt, 0xff3b3b);
-              if (Math.random() < 0.52) {
-                player.hp = Math.max(0, player.hp - 12);
-                updateHUD();
-                if (player.hp <= 0) endGame(false);
-              }
+      if (dist <= b.stopDist) {
+        if (b.hp > 5 && player.hp > 5 && now - b.lastShot > 1.25) {
+          const orig = bPos.clone().add(new THREE.Vector3(0, 0.18, 0));
+          const tgt = player.pos.clone().add(new THREE.Vector3(0, 0.18, 0));
+          botRay.set(orig, tgt.clone().sub(orig).normalize());
+          botRay.far = dist;
+          const bh = botRay.intersectObjects(glooWalls.map((g) => g.mesh), false);
+          b.lastShot = now;
+          if (bh.length > 0) {
+            spawnTracer(orig, bh[0].point, 0xff3b3b);
+            damageGlooWall(bh[0].object, 35);
+          } else {
+            spawnTracer(orig, tgt, 0xff3b3b);
+            if (Math.random() < 0.52) {
+              player.hp = Math.max(0, player.hp - 12);
+              updateHUD();
+              if (player.hp <= 0) endGame(false);
             }
           }
-          if (b.model.mixer) {
-            if (b.model.idleAction) b.model.idleAction.setEffectiveWeight(1);
-            if (b.model.runAction) b.model.runAction.setEffectiveWeight(0);
-          }
-        } else {
-          const chaseDir = toP.clone().normalize();
-          bPos.x = clampToMapX(bPos.x + chaseDir.x * 1.1 * dt);
-          bPos.z = clampToMapZ(bPos.z + chaseDir.z * 1.1 * dt);
-          if (b.model.mixer) {
-            if (b.model.idleAction) b.model.idleAction.setEffectiveWeight(0);
-            if (b.model.runAction) b.model.runAction.setEffectiveWeight(1);
-          }
         }
-        if (b.model.mixer) b.model.mixer.update(dt);
-      });
-    }
+        if (b.model.mixer) {
+          if (b.model.idleAction) b.model.idleAction.setEffectiveWeight(1);
+          if (b.model.runAction) b.model.runAction.setEffectiveWeight(0);
+        }
+      } else {
+        const chaseDir = toP.clone().normalize();
+        bPos.x = clampToMapX(bPos.x + chaseDir.x * 1.1 * dt);
+        bPos.z = clampToMapZ(bPos.z + chaseDir.z * 1.1 * dt);
+        if (b.model.mixer) {
+          if (b.model.idleAction) b.model.idleAction.setEffectiveWeight(0);
+          if (b.model.runAction) b.model.runAction.setEffectiveWeight(1);
+        }
+      }
+      if (b.model.mixer) b.model.mixer.update(dt);
+    });
     if (frameCount % 3 === 0) drawMinimap();
   }
 
@@ -1335,13 +1149,11 @@ function animate() {
   camera.fov = THREE.MathUtils.lerp(camera.fov, player.isScoped ? w.scopeFov : 70, 0.2); camera.updateProjectionMatrix();
 
   if (playerModel.group) {
-    const isAir = player.dropState === 'falling' || player.dropState === 'parachute';
-    const pivot = player.pos.clone().add(new THREE.Vector3(0, isAir ? 0.3 : (player.isCrouching ? 0.06 : 0.16), 0)).addScaledVector(new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)), (isAir || (player.isScoped && player.weaponIdx === 2)) ? 0 : 0.14);
-    const camDist = isAir ? 2.2 : player.isScoped ? (player.weaponIdx === 2 ? 0.05 : 0.2) : 0.55;
+    const pivot = player.pos.clone().add(new THREE.Vector3(0, player.isCrouching ? 0.06 : 0.16, 0)).addScaledVector(new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)), (player.isScoped && player.weaponIdx === 2) ? 0 : 0.14);
+    const camDist = player.isScoped ? (player.weaponIdx === 2 ? 0.05 : 0.2) : 0.55;
     const desired = pivot.clone().add(new THREE.Vector3(Math.sin(player.yaw) * Math.cos(player.pitch), -Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch)).multiplyScalar(camDist));
     camera.position.copy(desired);
-    if (isAir) camera.lookAt(pivot);
-    else { camera.rotation.order = 'YXZ'; camera.rotation.y = player.yaw; camera.rotation.x = player.pitch; }
+    camera.rotation.order = 'YXZ'; camera.rotation.y = player.yaw; camera.rotation.x = player.pitch;
   }
 
   renderer.render(scene, camera);
