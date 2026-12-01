@@ -1,8 +1,9 @@
-export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, toggleSound, toggleMobile, toggleGraphics }) {
+export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSquadMembers, toggleSound, toggleMobile, toggleGraphics }) {
   const state = {
     coins: 25387,
     diamonds: 400,
     squad: 'solo',
+    squadMembers: [null, null, null], // Teammate slots 0, 1, 2 (null = empty transparent slot)
     selectedMode: { name: 'BR-RANKED', map: 'Bermuda', bots: 8 },
     equippedOutfit: 0x1e88e5,
     equippedGunSkin: { 'AK-47': 0x222222, 'M1887': 0x5d4037, 'AWM': 0x2e7d32 },
@@ -65,6 +66,56 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, toggle
   }
   document.getElementById('ffModalClose').onclick = () => (modal.style.display = 'none');
 
+  function syncSquadVisuals() {
+    if (setSquadMembers) setSquadMembers(state.squadMembers);
+    if (applySquad) applySquad(state.squad);
+  }
+
+  function assignFriendToSlot(friend, preferredSlot = null) {
+    const maxSlots = state.squad === 'solo' ? 0 : state.squad === 'duo' ? 1 : 3;
+    if (maxSlots === 0) {
+      // Automatically switch to DUO if inviting while in SOLO
+      state.squad = 'duo';
+      document.querySelectorAll('#squadSwitch .sq-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.squad === 'duo');
+      });
+    }
+    const allowed = state.squad === 'duo' ? 1 : 3;
+    if (state.squadMembers.slice(0, allowed).some((m) => m && m.name === friend.name)) {
+      showToast(`${friend.name} is already in your squad!`);
+      return;
+    }
+    let idx = preferredSlot;
+    if (idx === null || idx >= allowed || state.squadMembers[idx]) {
+      idx = state.squadMembers.findIndex((m, i) => i < allowed && !m);
+    }
+    if (idx === -1) {
+      showToast('Squad is full!');
+      return;
+    }
+    friend.invited = true;
+    state.squadMembers[idx] = { name: friend.name, uid: friend.uid };
+    syncSquadVisuals();
+    renderFriends();
+    showToast(`${friend.name} joined your squad!`);
+  }
+
+  window.openInviteForSlot = (slotIdx) => {
+    openFriendListModal(slotIdx);
+  };
+
+  window.removeSquadMember = (slotIdx) => {
+    const removed = state.squadMembers[slotIdx];
+    if (removed) {
+      const f = state.friends.find((x) => x.name === removed.name);
+      if (f) f.invited = false;
+      state.squadMembers[slotIdx] = null;
+      syncSquadVisuals();
+      renderFriends();
+      showToast(`${removed.name} left the squad`);
+    }
+  };
+
   // ================= SOLO / DUO / SQUAD SWITCHING =================
   const squadBtns = document.querySelectorAll('#squadSwitch .sq-btn');
   squadBtns.forEach((btn) => {
@@ -72,7 +123,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, toggle
       squadBtns.forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       state.squad = btn.dataset.squad;
-      if (applySquad) applySquad(state.squad);
+      syncSquadVisuals();
       const label = state.squad === 'solo' ? 'SOLO (1 Player)' : state.squad === 'duo' ? 'DUO (2 Players)' : 'SQUAD (4 Players)';
       showToast(`Lobby switched to ${label}`);
     };
@@ -293,7 +344,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, toggle
     });
   }
 
-  // ================= 8. FRIENDS =================
+  // ================= 8. FRIENDS & INVITE =================
   function renderFriends() {
     const el = document.getElementById('friendList');
     el.innerHTML = state.friends.map((f, idx) => `
@@ -301,30 +352,27 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, toggle
         <div class="friend-av">★</div>
         <div>
           <div class="f-name">${f.name}</div>
-          <div class="f-stat">${f.invited ? 'Invited ✓' : f.status}</div>
+          <div class="f-stat">${f.invited ? 'In Squad ✓' : f.status}</div>
         </div>
       </div>`).join('');
     el.querySelectorAll('[data-inv]').forEach((item) => {
       item.onclick = () => {
-        const f = state.friends[item.dataset.inv];
-        f.invited = true;
-        showToast(`Squad Invite sent to ${f.name}`);
-        renderFriends();
+        assignFriendToSlot(state.friends[item.dataset.inv]);
       };
     });
     updateUI();
   }
 
-  function openFriendListModal() {
-    openModal('FRIEND LIST', `<div class="ff-list">${state.friends.map((f, idx) => `
+  function openFriendListModal(targetSlot = null) {
+    openModal('INVITE FRIENDS TO SQUAD', `<div class="ff-list">${state.friends.map((f, idx) => `
       <div class="ff-row">
         <div><b>${f.name}</b> <small style="color:#888">(UID: ${f.uid})</small><br><small style="color:#00e676">${f.status}</small></div>
-        <button class="ff-action-btn ${f.invited ? 'owned' : 'gold-btn'}" data-finv="${idx}">${f.invited ? 'INVITED' : 'INVITE'}</button>
+        <button class="ff-action-btn ${f.invited ? 'owned' : 'gold-btn'}" data-finv="${idx}">${f.invited ? 'IN SQUAD' : '+ INVITE'}</button>
       </div>`).join('')}</div>`);
     modalBody.querySelectorAll('[data-finv]').forEach((btn) => {
       btn.onclick = () => {
-        state.friends[btn.dataset.finv].invited = true;
-        renderFriends(); openFriendListModal();
+        assignFriendToSlot(state.friends[btn.dataset.finv], targetSlot);
+        modal.style.display = 'none';
       };
     });
   }
@@ -402,7 +450,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, toggle
   document.getElementById('btnWeapons').onclick = openWeapons;
   document.getElementById('btnPreset').onclick = openPreset;
   document.getElementById('btnMail').onclick = openMail;
-  document.getElementById('btnFriendListTop').onclick = openFriendListModal;
+  document.getElementById('btnFriendListTop').onclick = () => openFriendListModal(null);
   document.getElementById('btnAddFriendTop').onclick = openAddFriendModal;
   document.getElementById('btnAddFriendSide').onclick = openAddFriendModal;
   document.getElementById('btnSettings').onclick = openSettings;

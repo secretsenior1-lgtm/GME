@@ -18,17 +18,23 @@
 
     <!-- ================= MAIN LOBBY ================= -->
     <div id="lobby">
+      <!-- 3D-PROJECTED HEAD NAMEPLATES & + INVITE FRIENDS -->
+      <div id="lobbyNameplates"></div>
+
       <div class="ff-top-bar">
         <div class="ff-top-left">
           <div class="ff-profile">
-            <div class="ff-avatar">1</div>
+            <div class="ff-avatar">
+              <span>1</span>
+            </div>
             <div class="ff-profile-info">
               <input id="playerNameInput" type="text" value="PLAYER_01" maxlength="14" />
-              <div class="ff-badge-row">BRONZE • LVL 1</div>
+              <div class="ff-badge-row">BRONZE I • LVL 1</div>
+              <div class="ff-exp-bar"><div class="ff-exp-fill"></div></div>
             </div>
           </div>
 
-          <div class="ff-currency" title="Token Coins">
+          <div class="ff-currency" title="Gold Coins">
             <span class="coin-icon">🪙</span>
             <span id="coinVal">25387</span>
           </div>
@@ -41,7 +47,7 @@
         </div>
 
         <div class="ff-top-right">
-          <div class="ff-logo">FREE FIRE <span>3D</span></div>
+          <div class="ff-logo">FREE FIRE <span>MAX 3D</span></div>
           <button class="ff-icon-btn" id="btnAddFriendTop" title="Add Friend">➕👤</button>
           <button class="ff-icon-btn" id="btnFriendListTop" title="Friend List">👥</button>
           <button class="ff-icon-btn" id="btnMail" title="Mail Box">✉️<span class="red-dot" id="mailDot"></span></button>
@@ -51,7 +57,7 @@
 
       <div class="ff-left-menu">
         <button class="ff-side-btn" id="btnStore"><span>🛒</span> STORE</button>
-        <button class="ff-side-btn" id="btnEvents"><span>📅</span> EVENTS <span class="mini-dot"></span></button>
+        <button class="ff-side-btn" id="btnEvents"><span>🔥</span> EVENTS <span class="mini-dot"></span></button>
         <button class="ff-side-btn" id="btnMissions"><span>📋</span> MISSIONS <span class="mini-dot"></span></button>
       </div>
 
@@ -197,9 +203,9 @@
             <span id="ammoText">30</span> / <span id="magText">30</span>
           </div>
           <div class="weapon-slots">
-            <div class="w-slot active" id="slot0">1: AK-47</div>
-            <div class="w-slot" id="slot1">2: M1887</div>
-            <div class="w-slot" id="slot2">3: AWM</div>
+            <button type="button" class="w-slot active" id="slot0">1: AK-47</button>
+            <button type="button" class="w-slot" id="slot1">2: M1887</button>
+            <button type="button" class="w-slot" id="slot2">3: AWM</button>
           </div>
         </div>
       </div>
