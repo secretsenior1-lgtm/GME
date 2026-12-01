@@ -149,7 +149,6 @@ async function downloadAndLoadMap() {
       object.position.set(0, 0, 0);
       object.updateMatrixWorld(true);
 
-      // Re-center the entire map so its middle is at (0, 0) and lowest point is y = 0
       const rawBox = new THREE.Box3().setFromObject(object);
       const center = rawBox.getCenter(new THREE.Vector3());
       object.position.set(-center.x, -rawBox.min.y, -center.z);
@@ -163,7 +162,6 @@ async function downloadAndLoadMap() {
           child.castShadow = false;
           child.receiveShadow = ultraGraphics;
           if (child.material) {
-            // DoubleSide ensures raycasts & visuals never pass through the map
             if (Array.isArray(child.material)) {
               child.material.forEach((m) => {
                 m.side = THREE.DoubleSide;
@@ -176,7 +174,6 @@ async function downloadAndLoadMap() {
           }
           mapSurfaces.push(child);
 
-          // Track the largest ground/terrain mesh so we always spawn on solid land
           const mBox = new THREE.Box3().setFromObject(child);
           const mSize = mBox.getSize(new THREE.Vector3());
           const area = mSize.x * mSize.z;
@@ -201,7 +198,6 @@ async function downloadAndLoadMap() {
         mapBounds.maxZ = box.max.z - margin;
       }
 
-      // Compute guaranteed solid-ground anchor on the largest terrain mesh
       if (largestMesh) {
         const tBox = new THREE.Box3().setFromObject(largestMesh);
         const tCenter = tBox.getCenter(new THREE.Vector3());
@@ -910,17 +906,14 @@ wallRay.far = player.radius + 0.15;
 
 const hitMarker = document.getElementById('hitMarker'), damageContainer = document.getElementById('damageContainer'), killFeed = document.getElementById('killFeed'), miniCtx = document.getElementById('minimap').getContext('2d');
 
-// Always keeps characters OVER the map (climbs hills & rescues if ever below surface)
 function getGroundHeightFast(x, z, currentY) {
   if (mapSurfaces.length === 0) return currentY;
 
-  // 1. Local check: starts 2.5 units above feet so player climbs hills/ramps smoothly
   groundRay.far = 25;
   groundRay.set(new THREE.Vector3(x, currentY + 2.5, z), new THREE.Vector3(0, -1, 0));
   const localHits = groundRay.intersectObjects(mapSurfaces, false);
   if (localHits.length > 0) return localHits[0].point.y;
 
-  // 2. Rescue check: cast from high above the map so player never clips underneath
   groundRay.far = 600;
   groundRay.set(new THREE.Vector3(x, mapBounds.maxY + 80, z), new THREE.Vector3(0, -1, 0));
   const rescueHits = groundRay.intersectObjects(mapSurfaces, false);
@@ -1184,7 +1177,8 @@ function animate() {
       b.model.group.rotation.y = Math.atan2(-toP.x, -toP.z);
 
       if (dist <= b.stopDist) {
-        if (b.hp > 5 && player.hp > 5 && now - b.lastShot > 1.25) {
+        // Enemy will NOT shoot or kill player if player HP is 50 or lower
+        if (b.hp > 5 && player.hp > 50 && now - b.lastShot > 1.25) {
           const orig = bPos.clone().add(new THREE.Vector3(0, 0.18, 0));
           const tgt = player.pos.clone().add(new THREE.Vector3(0, 0.18, 0));
           botRay.set(orig, tgt.clone().sub(orig).normalize());
@@ -1197,9 +1191,8 @@ function animate() {
           } else {
             spawnTracer(orig, tgt, 0xff3b3b);
             if (Math.random() < 0.52) {
-              player.hp = Math.max(0, player.hp - 12);
+              player.hp = Math.max(50, player.hp - 12);
               updateHUD();
-              if (player.hp <= 0) endGame(false);
             }
           }
         }
