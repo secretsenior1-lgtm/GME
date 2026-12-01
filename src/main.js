@@ -16,10 +16,38 @@ function playTone(type, f1, f2, dur, vol = 0.2) {
   osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + dur + 0.02);
 }
 
-// ================= 2. RENDERER & LIGHTING =================
+// ================= LAUNCH PLAY BUTTON (FULLSCREEN + LANDSCAPE) =================
+const launchOverlay = document.getElementById('launchOverlay');
+const launchPlayBtn = document.getElementById('launchPlayBtn');
+
+launchPlayBtn.addEventListener('click', async () => {
+  initAudio();
+  const docEl = document.documentElement;
+  try {
+    if (docEl.requestFullscreen) {
+      await docEl.requestFullscreen({ navigationUI: 'hide' });
+    } else if (docEl.webkitRequestFullscreen) {
+      await docEl.webkitRequestFullscreen();
+    }
+  } catch (err) {
+    console.warn('Fullscreen request blocked:', err);
+  }
+
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch (err) {
+    console.warn('Landscape lock unsupported:', err);
+  }
+
+  launchOverlay.style.display = 'none';
+});
+
+// ================= 2. RENDERER & REALISTIC LIGHTING =================
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1a2236);
-scene.fog = new THREE.FogExp2(0x1a2236, 0.018);
+scene.background = new THREE.Color(0x0f1726);
+scene.fog = new THREE.FogExp2(0x0f1726, 0.022);
 
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 1000);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -28,7 +56,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.2;
 document.body.appendChild(renderer.domElement);
 
 let ultraGraphics = true;
@@ -37,42 +65,140 @@ function toggleGraphics() {
   renderer.shadowMap.enabled = ultraGraphics; return ultraGraphics ? 'ULTRA' : 'SMOOTH';
 }
 
-// Lights
-const hemiLight = new THREE.HemisphereLight(0xbbe1ff, 0x2a3b2c, 0.75); scene.add(hemiLight);
-const sun = new THREE.DirectionalLight(0xfff5e4, 1.45); sun.position.set(60, 95, 45); sun.castShadow = true;
+// Realistic 3-Point Lobby + Battle Lights
+const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85); scene.add(hemiLight);
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.8); sun.position.set(60, 95, 45); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -90; sun.shadow.camera.right = 90; sun.shadow.camera.top = 90; sun.shadow.camera.bottom = -90; scene.add(sun);
-const lobbyRimLight = new THREE.PointLight(0x00e5ff, 3.5, 18); lobbyRimLight.position.set(-2.5, 3, -2.5); scene.add(lobbyRimLight);
-const lobbyFill = new THREE.DirectionalLight(0xffffff, 0.9); lobbyFill.position.set(4, 8, 6); scene.add(lobbyFill);
+const lobbyRimLight = new THREE.SpotLight(0x38bdf8, 4.5, 16, Math.PI / 4, 0.5); lobbyRimLight.position.set(-2.6, 3.2, -2.4); scene.add(lobbyRimLight);
+const lobbyFill = new THREE.DirectionalLight(0xffedd5, 1.15); lobbyFill.position.set(3.5, 6, 5); scene.add(lobbyFill);
 
-// ================= 3. LOBBY & BATTLE MAP =================
+// ================= 3. REALISTIC LOBBY STAGE & BATTLE MAP =================
 const lobbyStage = new THREE.Group();
-const podium = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.05, 0.28, 8), new THREE.MeshStandardMaterial({ color: 0x2a3550, metalness: 0.8, roughness: 0.25 }));
-podium.position.y = -0.14; podium.receiveShadow = true;
-const glowRing = new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.045, 12, 48), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
-glowRing.rotation.x = Math.PI / 2; glowRing.position.y = 0.02;
-const portalPrism = new THREE.Mesh(new THREE.ConeGeometry(2.6, 5.2, 4), new THREE.MeshStandardMaterial({ color: 0x5c2cff, emissive: 0x3b18cc, emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.6, transparent: true, opacity: 0.55 }));
-portalPrism.position.set(0.4, 2.4, -3.8); lobbyStage.add(podium, glowRing, portalPrism); scene.add(lobbyStage);
+const podium = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.65, 2.0, 0.24, 32),
+  new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.22 })
+);
+podium.position.y = -0.12; podium.receiveShadow = true;
+
+const glowRing = new THREE.Mesh(
+  new THREE.TorusGeometry(1.7, 0.035, 16, 64),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+);
+glowRing.rotation.x = Math.PI / 2; glowRing.position.y = 0.01;
+
+const floorDisc = new THREE.Mesh(
+  new THREE.CircleGeometry(14, 48),
+  new THREE.MeshStandardMaterial({ color: 0x0b1120, metalness: 0.6, roughness: 0.35 })
+);
+floorDisc.rotation.x = -Math.PI / 2; floorDisc.position.y = -0.24; floorDisc.receiveShadow = true;
+
+const portalPrism = new THREE.Mesh(
+  new THREE.OctahedronGeometry(1.8, 0),
+  new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 0.7, roughness: 0.15, metalness: 0.7, transparent: true, opacity: 0.38 })
+);
+portalPrism.position.set(0, 2.2, -4.2);
+lobbyStage.add(podium, glowRing, floorDisc, portalPrism);
+scene.add(lobbyStage);
 
 const battleMap = new THREE.Group(); battleMap.visible = false; scene.add(battleMap);
 const obstacles = [], glooWalls = [], mapSurfaces = [];
 const gltfLoader = new GLTFLoader();
 
-// ================= 4. MAP LOADING =================
-gltfLoader.load('/map/source/your_map.glb', (gltf) => {
-  const object = gltf.scene; object.scale.setScalar(1); object.position.set(0, 0, 0); 
-  object.traverse((child) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; mapSurfaces.push(child); } });
-  battleMap.add(object);
-}, undefined, (error) => console.error("GLB Map failed:", error));
+// ================= 4. MAP DOWNLOAD WITH PROGRESS (MOBILE GATE) =================
+let isMapDownloaded = false;
+let mobileMode = 'ontouchstart' in window || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-// ================= 5. ANIMATED CHARACTER LOADER =================
+const mapDownloadBox = document.getElementById('mapDownloadBox');
+const downloadMapBtn = document.getElementById('downloadMapBtn');
+const mapProgressFill = document.getElementById('mapProgressFill');
+const mapProgressText = document.getElementById('mapProgressText');
+const startMatchBtn = document.getElementById('startMatchBtn');
+
+async function downloadAndLoadMap() {
+  if (isMapDownloaded) return;
+  downloadMapBtn.disabled = true;
+  mapProgressText.textContent = 'Connecting...';
+
+  try {
+    const response = await fetch('/map/source/your_map.glb');
+    const totalBytes = Number(response.headers.get('Content-Length')) || 54079840;
+    const reader = response.body.getReader();
+    const chunks = [];
+    let receivedBytes = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      receivedBytes += value.length;
+
+      const percent = Math.min(100, Math.round((receivedBytes / totalBytes) * 100));
+      const mbDone = (receivedBytes / (1024 * 1024)).toFixed(1);
+      const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1);
+
+      mapProgressFill.style.width = `${percent}%`;
+      mapProgressText.textContent = `Downloading Map: ${percent}% (${mbDone} / ${mbTotal} MB)`;
+    }
+
+    mapProgressText.textContent = 'Building 3D Map...';
+    const blob = new Blob(chunks, { type: 'model/gltf-binary' });
+    const blobUrl = URL.createObjectURL(blob);
+
+    gltfLoader.load(blobUrl, (gltf) => {
+      const object = gltf.scene;
+      object.scale.setScalar(1);
+      object.position.set(0, 0, 0);
+      object.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+          mapSurfaces.push(child);
+        }
+      });
+      battleMap.add(object);
+      URL.revokeObjectURL(blobUrl);
+
+      isMapDownloaded = true;
+      mapProgressFill.style.width = '100%';
+      mapProgressText.textContent = 'Map Ready!';
+      downloadMapBtn.style.display = 'none';
+      startMatchBtn.disabled = false;
+      startMatchBtn.classList.add('start-ready');
+      setTimeout(() => { mapDownloadBox.style.display = 'none'; }, 1200);
+    });
+  } catch (error) {
+    console.error('GLB Map failed:', error);
+    mapProgressText.textContent = 'Download failed. Tap to retry.';
+    downloadMapBtn.disabled = false;
+  }
+}
+
+if (mobileMode) {
+  mapDownloadBox.style.display = 'flex';
+  startMatchBtn.disabled = true;
+  startMatchBtn.classList.remove('start-ready');
+  downloadMapBtn.addEventListener('click', downloadAndLoadMap);
+} else {
+  // Desktop auto-loads map in background
+  startMatchBtn.classList.add('start-ready');
+  downloadAndLoadMap();
+}
+
+// ================= 5. ANIMATED CHARACTER LOADER (NORMAL LOBBY SIZE) =================
 let playerTemplate = null;
 let animations = { idle: null, run: null };
-const CHARACTER_SCALE = 0.1; 
+const BATTLE_CHARACTER_SCALE = 0.1;
+const LOBBY_CHARACTER_SCALE = 1.0; // Normal human size on the lobby podium
+
+function applyCharacterScale(group, inLobby) {
+  if (!group) return;
+  const s = inLobby ? LOBBY_CHARACTER_SCALE : BATTLE_CHARACTER_SCALE;
+  group.scale.set(s, s, s);
+}
 
 gltfLoader.load('/models/Soldier.glb', (gltf) => {
   playerTemplate = gltf.scene;
-  playerTemplate.scale.set(CHARACTER_SCALE, CHARACTER_SCALE, CHARACTER_SCALE);
-  
+
   if (gltf.animations && gltf.animations.length > 0) {
     gltf.animations.forEach((clip) => {
       const name = clip.name.toLowerCase();
@@ -81,23 +207,24 @@ gltfLoader.load('/models/Soldier.glb', (gltf) => {
     });
   }
 
-  const playerGroup = createCharacterInstance(0x1e88e5);
+  const playerGroup = createCharacterInstance(0x1e88e5, true);
   playerModel.group = playerGroup;
   playerModel.muzzle = playerGroup.userData.muzzle;
+  applyCharacterScale(playerModel.group, player.inLobby);
   scene.add(playerModel.group);
-}, undefined, (err) => {
+}, undefined, () => {
   const fallback = buildFallbackCharacter(0x1e88e5);
   playerModel.group = fallback.group;
   playerModel.muzzle = fallback.muzzle;
+  applyCharacterScale(playerModel.group, player.inLobby);
   scene.add(playerModel.group);
 });
 
-function createCharacterInstance(color) {
+function createCharacterInstance(color, forLobby = false) {
   const group = new THREE.Group();
-  
+
   if (playerTemplate) {
     const clone = cloneSkeleton(playerTemplate);
-    
     clone.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true; child.receiveShadow = true;
@@ -105,7 +232,7 @@ function createCharacterInstance(color) {
         if (color === 0xc62828) newMat.color.setHex(0xffaaaa);
         else if (color === 0x1e88e5) newMat.color.setHex(0xaaaaFF);
         child.material = newMat;
-        child.userData.part = child.name.toLowerCase().includes('head') ? 'head' : 'body'; 
+        child.userData.part = child.name.toLowerCase().includes('head') ? 'head' : 'body';
       }
     });
 
@@ -117,12 +244,12 @@ function createCharacterInstance(color) {
 
     const mixer = new THREE.AnimationMixer(clone);
     let idleAction = null, runAction = null;
-    
+
     if (animations.idle) { idleAction = mixer.clipAction(animations.idle); idleAction.play(); }
     if (animations.run) { runAction = mixer.clipAction(animations.run); runAction.play(); runAction.setEffectiveWeight(0); }
 
     group.userData = { mixer, idleAction, runAction, muzzle };
-    
+    applyCharacterScale(group, forLobby);
   } else {
     const fallback = buildFallbackCharacter(color);
     group.add(fallback.group);
@@ -139,7 +266,7 @@ function buildFallbackCharacter(shirtColor) {
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: 0xf1c29b }));
   head.position.y = 1.88; head.userData = { part: 'head' };
   const muzzle = new THREE.Object3D(); muzzle.position.set(0.3, 1.3, -0.5);
-  group.add(torso, head, muzzle); group.scale.set(0.1, 0.1, 0.1);
+  group.add(torso, head, muzzle);
   return { group, muzzle };
 }
 
@@ -152,8 +279,8 @@ const player = {
 };
 
 let selectedBotCount = 8;
-let mobileMode = 'ontouchstart' in window; // Detects mobile automatically
 const joyInput = { x: 0, y: 0, isSprinting: false };
+let manualSprint = false;
 
 // ================= 6. WEAPONS & BOTS =================
 const WEAPONS = [
@@ -169,16 +296,16 @@ function spawnBots(count) {
   bots.forEach((b) => battleMap.remove(b.model.group));
   bots.length = 0;
   for (let i = 0; i < count; i++) {
-    const group = createCharacterInstance(0xc62828); 
+    const group = createCharacterInstance(0xc62828, false);
     let bx, bz;
     do { bx = (Math.random() - 0.5) * 150; bz = (Math.random() - 0.5) * 150; } while (Math.hypot(bx, bz) < 30);
-    group.position.set(bx, 0, bz); 
+    group.position.set(bx, 0, bz);
     battleMap.add(group);
-    bots.push({ 
-      name: botNames[i % botNames.length], 
-      model: { group, mixer: group.userData.mixer, idleAction: group.userData.idleAction, runAction: group.userData.runAction, muzzle: group.userData.muzzle }, 
-      hp: 200, 
-      dir: new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(), 
+    bots.push({
+      name: botNames[i % botNames.length],
+      model: { group, mixer: group.userData.mixer, idleAction: group.userData.idleAction, runAction: group.userData.runAction, muzzle: group.userData.muzzle },
+      hp: 200,
+      dir: new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(),
       lastShot: 0
     });
   }
@@ -192,7 +319,7 @@ export function applySquad(squad) {
   const count = squad === 'solo' ? 0 : squad === 'duo' ? 1 : 3;
   const offsets = [[-1.5, 0], [1.5, 0], [0, -1.5]];
   for (let i = 0; i < count; i++) {
-    const group = createCharacterInstance(0x1e88e5); 
+    const group = createCharacterInstance(0x1e88e5, true);
     group.position.set(offsets[i][0], 0, offsets[i][1]);
     scene.add(group);
     teammateModels.push({ group });
@@ -205,8 +332,9 @@ function updateMobileUI() { mobileControlsEl.style.display = mobileMode && !play
 
 function setEnvironment(inLobby) {
   lobbyStage.visible = inLobby; battleMap.visible = !inLobby; lobbyRimLight.visible = inLobby; lobbyFill.visible = inLobby;
-  scene.background.setHex(inLobby ? 0x1a2236 : 0x7ec0ee); scene.fog.color.setHex(inLobby ? 0x1a2236 : 0x7ec0ee);
-  scene.fog.density = inLobby ? 0.018 : 0.0055;
+  scene.background.setHex(inLobby ? 0x0f1726 : 0x7ec0ee); scene.fog.color.setHex(inLobby ? 0x0f1726 : 0x7ec0ee);
+  scene.fog.density = inLobby ? 0.022 : 0.0055;
+  applyCharacterScale(playerModel.group, inLobby);
 }
 setEnvironment(true);
 
@@ -273,62 +401,121 @@ document.addEventListener('mousemove', (e) => {
 window.addEventListener('mousedown', (e) => { if (!player.isPlaying || mobileMode) return; if (e.button === 2) { player.isScoped = true; updateScopeVisuals(); } if (e.button === 0) { player.mouseDown = true; tryShoot(); } });
 window.addEventListener('mouseup', (e) => { if (e.button === 2) { player.isScoped = false; updateScopeVisuals(); } if (e.button === 0) player.mouseDown = false; });
 
-// ================= MOBILE CONTROLS =================
+// ================= MOBILE CONTROLS (SPRINT + DRAGGABLE FIRE) =================
 const joyZone = document.getElementById('joyZone'), joyKnob = document.getElementById('joyKnob');
-let joyCenter = null, lastTouchAim = null;
+let joyCenter = null, joyTouchId = null, lastTouchAim = null, aimTouchId = null;
 
-joyZone.addEventListener('touchstart', (e) => { 
+joyZone.addEventListener('touchstart', (e) => {
   e.preventDefault();
-  const r = joyZone.getBoundingClientRect(); 
-  joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; 
-});
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  const r = joyZone.getBoundingClientRect();
+  joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}, { passive: false });
 
 joyZone.addEventListener('touchmove', (e) => {
   e.preventDefault();
   if (!joyCenter) return;
-  const t = e.touches[0];
-  let dx = t.clientX - joyCenter.x, dy = t.clientY - joyCenter.y;
-  const dist = Math.hypot(dx, dy);
-  
-  // 🏃 SPRINT LOGIC: If joystick pushed past 80% radius, sprint!
-  if (dist > 32) { joyInput.isSprinting = true; } else { joyInput.isSprinting = false; }
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      let dx = t.clientX - joyCenter.x, dy = t.clientY - joyCenter.y;
+      const dist = Math.hypot(dx, dy);
+      joyInput.isSprinting = dist > 32;
+      if (dist > 40) { dx = (dx / dist) * 40; dy = (dy / dist) * 40; }
+      joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+      joyInput.x = dx / 40;
+      joyInput.y = dy / 40;
+    }
+  }
+}, { passive: false });
 
-  // Cap joystick visual to 40px
-  if (dist > 40) { dx = (dx / dist) * 40; dy = (dy / dist) * 40; }
-  
-  joyKnob.style.transform = `translate(${dx}px,${dy}px)`; 
-  joyInput.x = dx / 40; 
-  joyInput.y = dy / 40;
-});
+function resetJoy(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      joyTouchId = null;
+      joyKnob.style.transform = 'translate(0,0)';
+      joyInput.x = 0; joyInput.y = 0;
+      joyInput.isSprinting = false;
+    }
+  }
+}
+joyZone.addEventListener('touchend', resetJoy);
+joyZone.addEventListener('touchcancel', resetJoy);
 
-joyZone.addEventListener('touchend', () => { 
-  joyKnob.style.transform = 'translate(0,0)'; 
-  joyInput.x = 0; joyInput.y = 0; 
-  joyInput.isSprinting = false;
-});
-
-document.getElementById('aimZone').addEventListener('touchstart', (e) => { 
-  const t = e.changedTouches[0]; 
-  lastTouchAim = { x: t.clientX, y: t.clientY }; 
+// Aim zone
+document.getElementById('aimZone').addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  aimTouchId = t.identifier;
+  lastTouchAim = { x: t.clientX, y: t.clientY };
 });
 
 document.getElementById('aimZone').addEventListener('touchmove', (e) => {
   if (!lastTouchAim || !player.isPlaying) return;
-  const t = e.changedTouches[0], sens = player.isScoped ? 0.003 : 0.005;
-  player.yaw -= (t.clientX - lastTouchAim.x) * sens;
-  player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch - (t.clientY - lastTouchAim.y) * sens));
-  lastTouchAim = { x: t.clientX, y: t.clientY };
+  for (const t of e.changedTouches) {
+    if (t.identifier === aimTouchId) {
+      const sens = player.isScoped ? 0.003 : 0.005;
+      player.yaw -= (t.clientX - lastTouchAim.x) * sens;
+      player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch - (t.clientY - lastTouchAim.y) * sens));
+      lastTouchAim = { x: t.clientX, y: t.clientY };
+    }
+  }
 });
 
-document.getElementById('mFire').addEventListener('touchstart', (e) => { e.preventDefault(); player.mouseDown = true; tryShoot(); });
-document.getElementById('mFire').addEventListener('touchend', (e) => { e.preventDefault(); player.mouseDown = false; });
+// Dedicated Sprint Toggle Button
+const mSprintBtn = document.getElementById('mSprint');
+mSprintBtn.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  manualSprint = !manualSprint;
+  mSprintBtn.classList.toggle('active', manualSprint);
+}, { passive: false });
+
+// Draggable Fire Button (Free Fire-style drag aim while shooting)
+const mFireBtn = document.getElementById('mFire');
+let fireTouchId = null;
+let lastFireTouch = null;
+
+mFireBtn.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  fireTouchId = t.identifier;
+  lastFireTouch = { x: t.clientX, y: t.clientY };
+  player.mouseDown = true;
+  mFireBtn.classList.add('firing');
+  tryShoot();
+}, { passive: false });
+
+mFireBtn.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (!lastFireTouch || !player.isPlaying) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === fireTouchId) {
+      const sens = player.isScoped ? 0.003 : 0.0055;
+      player.yaw -= (t.clientX - lastFireTouch.x) * sens;
+      player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch - (t.clientY - lastFireTouch.y) * sens));
+      lastFireTouch = { x: t.clientX, y: t.clientY };
+    }
+  }
+}, { passive: false });
+
+function stopFireTouch(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === fireTouchId) {
+      fireTouchId = null;
+      lastFireTouch = null;
+      player.mouseDown = false;
+      mFireBtn.classList.remove('firing');
+    }
+  }
+}
+mFireBtn.addEventListener('touchend', stopFireTouch);
+mFireBtn.addEventListener('touchcancel', stopFireTouch);
+
 document.getElementById('mScope').addEventListener('touchstart', (e) => { e.preventDefault(); player.isScoped = !player.isScoped; updateScopeVisuals(); });
 document.getElementById('mJump').addEventListener('touchstart', (e) => { e.preventDefault(); if (player.isGrounded) { player.velY = 0.6; player.isGrounded = false; } });
 document.getElementById('mCrouch').addEventListener('touchstart', (e) => { e.preventDefault(); player.isCrouching = !player.isCrouching; stanceText.textContent = player.isCrouching ? 'CROUCH' : 'STAND'; });
 document.getElementById('mGloo').addEventListener('touchstart', (e) => { e.preventDefault(); deployGlooWall(); });
 document.getElementById('mMed').addEventListener('touchstart', (e) => { e.preventDefault(); startMedkit(); });
 document.getElementById('mReload').addEventListener('touchstart', (e) => { e.preventDefault(); WEAPONS[player.weaponIdx].ammo = WEAPONS[player.weaponIdx].mag; updateHUD(); });
-
 
 // ================= 9. COMBAT & GROUND RAYCAST =================
 const raycaster = new THREE.Raycaster(), camRay = new THREE.Raycaster(), botRay = new THREE.Raycaster(), groundRay = new THREE.Raycaster(), wallRay = new THREE.Raycaster();
@@ -361,7 +548,7 @@ function tryShoot() {
   player.lastShot = now; w.ammo--; updateHUD();
   playTone(w.name === 'AWM' ? 'sawtooth' : w.name === 'M1887' ? 'square' : 'triangle', w.name === 'AWM' ? 190 : 250, 45, w.name === 'AWM' ? 0.25 : 0.1);
 
-  if (playerModel.muzzle) playerModel.muzzle.visible = true; 
+  if (playerModel.muzzle) playerModel.muzzle.visible = true;
   setTimeout(() => { if(playerModel.muzzle) playerModel.muzzle.visible = false; }, 50);
   const muzzleWorld = new THREE.Vector3(); if (playerModel.muzzle) playerModel.muzzle.getWorldPosition(muzzleWorld); else muzzleWorld.copy(player.pos);
 
@@ -385,7 +572,7 @@ function tryShoot() {
 }
 
 function drawMinimap() {
-  miniCtx.clearRect(0, 0, 150, 150); 
+  miniCtx.clearRect(0, 0, 150, 150);
   miniCtx.fillStyle = '#ff3b3b'; bots.forEach((b) => { if (b.hp > 0) { miniCtx.beginPath(); miniCtx.arc(75 + b.model.group.position.x * 0.62, 75 + b.model.group.position.z * 0.62, 3, 0, Math.PI * 2); miniCtx.fill(); } });
   miniCtx.save(); miniCtx.translate(75 + player.pos.x * 0.62, 75 + player.pos.z * 0.62); miniCtx.rotate(-player.yaw); miniCtx.fillStyle = '#ffae00'; miniCtx.beginPath(); miniCtx.moveTo(0, -6); miniCtx.lineTo(-4, 5); miniCtx.lineTo(4, 5); miniCtx.closePath(); miniCtx.fill(); miniCtx.restore();
 }
@@ -396,13 +583,13 @@ function endGame(won) {
   document.getElementById('overlaySub').textContent = `${player.name} | Kills: ${player.kills}`; document.getElementById('playBtn').textContent = 'PLAY AGAIN'; overlayEl.style.display = 'flex';
 }
 function resetGame() {
-  player.pos.set(0, 0, 0); player.hp = 200; player.kills = 0; player.glooCount = 3; player.medCount = 2; player.isGameOver = false; 
+  player.pos.set(0, 0, 0); player.hp = 200; player.kills = 0; player.glooCount = 3; player.medCount = 2; player.isGameOver = false;
   player.pos.y = getGroundHeight(player.pos.x, player.pos.z, 5); WEAPONS.forEach((w) => (w.ammo = w.mag));
   glooWalls.forEach((g) => battleMap.remove(g.mesh)); glooWalls.length = 0; spawnBots(selectedBotCount); selectWeapon(0); updateHUD();
 }
 
 function collidesWithWall(x, z, currentY) {
-  if (Math.abs(x) > 300 || Math.abs(z) > 300) return true; 
+  if (Math.abs(x) > 300 || Math.abs(z) > 300) return true;
   const rays = [ new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1) ];
   const origin = new THREE.Vector3(x, currentY + 0.1, z);
   for (let i = 0; i < rays.length; i++) {
@@ -430,12 +617,13 @@ function animate() {
 
   if (player.inLobby) {
     if (playerModel.group) {
-      idleTimer += dt; const breath = Math.sin(idleTimer * 1.6) * 0.015;
-      playerModel.group.position.set(0, breath, 0); playerModel.group.rotation.y = 0;
+      idleTimer += dt; const breath = Math.sin(idleTimer * 1.6) * 0.012;
+      playerModel.group.position.set(0, breath, 0); playerModel.group.rotation.y = Math.PI;
       if (playerModel.group.userData.mixer) playerModel.group.userData.mixer.update(dt);
     }
-    portalPrism.rotation.y = -now * 0.25; camera.fov = 52; camera.updateProjectionMatrix();
-    camera.position.set(0, 1.5, 3.0); camera.lookAt(0, 1.0, 0);
+    portalPrism.rotation.y = -now * 0.25;
+    camera.fov = 48; camera.updateProjectionMatrix();
+    camera.position.set(0, 1.35, 3.2); camera.lookAt(0, 0.95, 0);
     renderer.render(scene, camera); return;
   }
 
@@ -445,27 +633,28 @@ function animate() {
       player.healTimer += dt; document.getElementById('healFill').style.width = `${(player.healTimer / 2.5) * 100}%`;
       if (player.healTimer >= 2.5) { player.hp = Math.min(200, player.hp + 75); player.medCount--; cancelMedkit(); updateHUD(); }
     }
-    
-    // 🏃 SPRINT SYSTEM (Keyboard Shift OR Mobile Joystick Push)
-    let speed = 0.8; 
-    const isSprinting = keys['ShiftLeft'] || joyInput.isSprinting;
-    if (isSprinting && !player.isCrouching && !player.isScoped && !player.isHealing) speed = 1.4;
+
+    // SPRINT SYSTEM (Keyboard Shift OR Joystick Push OR Mobile Sprint Button)
+    let speed = 0.8;
+    const isSprinting = keys['ShiftLeft'] || joyInput.isSprinting || manualSprint;
+    if (isSprinting && !player.isCrouching && !player.isScoped && !player.isHealing) speed = 1.45;
     if (player.isCrouching || player.isScoped || player.isHealing) speed = 0.4;
-    
+
     const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)), move = new THREE.Vector3();
     if (keys['KeyW']) move.add(forward); if (keys['KeyS']) move.sub(forward); if (keys['KeyA']) move.sub(right); if (keys['KeyD']) move.add(right);
     if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) { move.addScaledVector(forward, -joyInput.y); move.addScaledVector(right, joyInput.x); }
-    
+    else if (manualSprint) { move.add(forward); }
+
     if (move.lengthSq() > 0) {
       move.normalize().multiplyScalar(speed * dt);
       if (!collidesWithWall(player.pos.x + move.x, player.pos.z, player.pos.y)) player.pos.x += move.x;
       if (!collidesWithWall(player.pos.x, player.pos.z + move.z, player.pos.y)) player.pos.z += move.z;
-      
+
       if (playerModel.group.userData.mixer) {
         if (playerModel.group.userData.idleAction) playerModel.group.userData.idleAction.setEffectiveWeight(0);
         if (playerModel.group.userData.runAction) playerModel.group.userData.runAction.setEffectiveWeight(1);
       }
-    } else { 
+    } else {
       if (playerModel.group.userData.mixer) {
         if (playerModel.group.userData.idleAction) playerModel.group.userData.idleAction.setEffectiveWeight(1);
         if (playerModel.group.userData.runAction) playerModel.group.userData.runAction.setEffectiveWeight(0);
@@ -476,42 +665,41 @@ function animate() {
 
     if (keys['Space'] && player.isGrounded) { player.velY = 0.6; player.isGrounded = false; player.isCrouching = false; stanceText.textContent = 'STAND'; }
     player.velY -= 2.2 * dt; player.pos.y += player.velY * dt;
-    
+
     const groundY = getGroundHeight(player.pos.x, player.pos.z, player.pos.y);
     if (player.pos.y <= groundY) { player.pos.y = groundY; player.velY = 0; player.isGrounded = true; }
-    
+
     playerModel.group.position.copy(player.pos); playerModel.group.rotation.y = player.yaw;
 
-    // ENEMY CHASE LOGIC
     bots.forEach((b) => {
       if (b.hp <= 0) return;
       const bPos = b.model.group.position;
       const toP = player.pos.clone().sub(bPos);
       const dist = toP.length();
-      
+
       bPos.y = getGroundHeight(bPos.x, bPos.z, bPos.y);
       b.model.group.rotation.y = Math.atan2(-toP.x, -toP.z);
 
-      if (dist < 15 && player.hp > 5) { 
+      if (dist < 15 && player.hp > 5) {
         const orig = bPos.clone().add(new THREE.Vector3(0, 0.2, 0)), tgt = player.pos.clone().add(new THREE.Vector3(0, 0.2, 0));
         botRay.set(orig, tgt.clone().sub(orig).normalize());
         const bh = botRay.intersectObjects([...mapSurfaces, ...glooWalls.map((g) => g.mesh)]), blocked = bh.length > 0 && bh[0].distance < dist;
-        
+
         if (!blocked && now - b.lastShot > 1.25) {
           b.lastShot = now; spawnTracer(orig, tgt, 0xff3b3b);
           if (Math.random() < 0.55) { player.hp = Math.max(0, player.hp - 14); if (player.hp <= 5) player.hp = 5; updateHUD(); if (player.hp <= 0) endGame(false); }
         } else if (blocked && bh[0].object.userData.isGloo && now - b.lastShot > 1.25) {
           b.lastShot = now; spawnTracer(orig, bh[0].point, 0xff3b3b); damageGlooWall(bh[0].object, 35);
         }
-        
+
         if (b.model.mixer) {
           if (b.model.idleAction) b.model.idleAction.setEffectiveWeight(1);
           if (b.model.runAction) b.model.runAction.setEffectiveWeight(0);
         }
       } else {
         const chaseDir = toP.clone().normalize();
-        bPos.addScaledVector(chaseDir, 0.8 * dt); 
-        
+        bPos.addScaledVector(chaseDir, 0.8 * dt);
+
         if (b.model.mixer) {
           if (b.model.idleAction) b.model.idleAction.setEffectiveWeight(0);
           if (b.model.runAction) b.model.runAction.setEffectiveWeight(1);
@@ -524,20 +712,20 @@ function animate() {
 
   const w = WEAPONS[player.weaponIdx];
   camera.fov = THREE.MathUtils.lerp(camera.fov, player.isScoped ? w.scopeFov : 70, 0.2); camera.updateProjectionMatrix();
-  
+
   if (playerModel.group) {
     const pivot = player.pos.clone().add(new THREE.Vector3(0, player.isCrouching ? 0.05 : 0.15, 0)).addScaledVector(new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)), player.isScoped && player.weaponIdx === 2 ? 0 : 0.15);
-    const camDist = player.isScoped ? (player.weaponIdx === 2 ? 0.05 : 0.2) : 0.5; 
-    
+    const camDist = player.isScoped ? (player.weaponIdx === 2 ? 0.05 : 0.2) : 0.5;
+
     const desired = pivot.clone().add(new THREE.Vector3(Math.sin(player.yaw) * Math.cos(player.pitch), -Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch)).multiplyScalar(camDist));
     const cDir = desired.clone().sub(pivot).normalize();
     camRay.set(pivot, cDir);
     const wh = camRay.intersectObjects([...obstacles, ...glooWalls.map((g) => g.mesh), ...mapSurfaces]);
-    
+
     camera.position.copy(wh.length > 0 && wh[0].distance < camDist ? pivot.clone().addScaledVector(cDir, Math.max(0.1, wh[0].distance - 0.1)) : desired);
     camera.rotation.order = 'YXZ'; camera.rotation.y = player.yaw; camera.rotation.x = player.pitch;
   }
-  
+
   renderer.render(scene, camera);
 }
 

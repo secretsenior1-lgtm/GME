@@ -58,7 +58,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
   }
   document.getElementById('ffModalClose').onclick = () => (modal.style.display = 'none');
 
-  // ================= 1. DIAMOND TOP-UP (PURCHASE ONLY) =================
+  // ================= 1. DIAMOND TOP-UP =================
   const diamondPacks = [
     { id: 'p1', amount: 100, bonus: '+10 Bonus', price: '₹80' },
     { id: 'p2', amount: 310, bonus: '+30 Bonus', price: '₹250' },
@@ -144,7 +144,13 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
       btn.onclick = () => {
         const col = parseInt(btn.dataset.eq, 10);
         state.equippedOutfit = col;
-        playerModel.torso.material.color.setHex(col);
+        if (playerModel.group) {
+          playerModel.group.traverse((child) => {
+            if (child.isMesh && child.material && child.material.color) {
+              child.material.color.setHex(col);
+            }
+          });
+        }
         showToast('Outfit Equipped!');
         openVault();
       };
@@ -170,7 +176,9 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
         state.equippedGunSkin[s.weapon] = s.color;
         const w = WEAPONS.find((x) => x.name === s.weapon);
         if (w) w.color = s.color;
-        playerModel.gunBody.material.color.setHex(s.color);
+        if (playerModel.gunBody && playerModel.gunBody.material) {
+          playerModel.gunBody.material.color.setHex(s.color);
+        }
         showToast(`${s.name} Equipped!`);
         openWeapons();
       };
@@ -327,7 +335,6 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
     };
   }
 
-  // Right Friend Bar Hide / Show Toggle
   const drawer = document.getElementById('friendDrawer');
   const drawerBtn = document.getElementById('toggleFriendBar');
   drawerBtn.onclick = () => {
@@ -384,7 +391,13 @@ export function initLobby({ playerModel, WEAPONS, startMatch, toggleSound, toggl
   document.getElementById('btnAddFriendSide').onclick = openAddFriendModal;
   document.getElementById('btnSettings').onclick = openSettings;
   document.getElementById('btnModeCard').onclick = openModeSelector;
-  document.getElementById('startMatchBtn').onclick = () => startMatch(state.selectedMode.bots);
+  document.getElementById('startMatchBtn').onclick = () => {
+    if (document.getElementById('startMatchBtn').disabled) {
+      showToast('Please download the map first!');
+      return;
+    }
+    startMatch(state.selectedMode.bots);
+  };
 
   renderFriends();
   updateUI();

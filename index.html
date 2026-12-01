@@ -2,11 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>FF Browser 3D — Lobby & Battle</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- ================= LAUNCH PLAY OVERLAY ================= -->
+    <div id="launchOverlay">
+      <div class="launch-card">
+        <div class="launch-logo">FREE FIRE <span>3D</span></div>
+        <p class="launch-sub">Tap PLAY to enter Fullscreen Landscape Mode</p>
+        <button id="launchPlayBtn">▶ PLAY</button>
+      </div>
+    </div>
+
     <!-- ================= MAIN LOBBY ================= -->
     <div id="lobby">
       <!-- TOP BAR -->
@@ -79,12 +88,22 @@
               <small id="modeMapText">Bermuda • 8 Bots</small>
             </div>
           </div>
+
+          <!-- MOBILE MAP DOWNLOAD BOX -->
+          <div id="mapDownloadBox" style="display: none;">
+            <div id="mapProgressText">Download Map First (54 MB)</div>
+            <div class="map-progress-track">
+              <div id="mapProgressFill"></div>
+            </div>
+            <button id="downloadMapBtn">⬇ DOWNLOAD MAP</button>
+          </div>
+
           <button id="startMatchBtn">START</button>
         </div>
       </div>
     </div>
 
-    <!-- FULL-SCREEN PAGE HOST (Store / Vault / Weapons / Preset / Mail) -->
+    <!-- FULL-SCREEN PAGE HOST -->
     <div id="ffPage" class="ff-page">
       <div class="ff-page-head">
         <h2 id="ffPageTitle">PAGE</h2>
@@ -93,7 +112,7 @@
       <div class="ff-page-body" id="ffPageBody"></div>
     </div>
 
-    <!-- SMALL MODAL (used for confirm/settings/mode picker only) -->
+    <!-- SMALL MODAL -->
     <div id="ffModal" style="display: none;">
       <div class="ff-modal-box">
         <div class="ff-modal-head">
@@ -172,6 +191,7 @@
       <div id="mobileControls" style="display: none;">
         <div id="joyZone"><div id="joyKnob"></div></div>
         <div id="aimZone"></div>
+        <button class="m-btn m-sprint" id="mSprint">SPRINT</button>
         <button class="m-btn m-fire" id="mFire">FIRE</button>
         <button class="m-btn m-scope" id="mScope">SCOPE</button>
         <button class="m-btn m-jump" id="mJump">JUMP</button>
