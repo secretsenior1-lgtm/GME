@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>FF Browser 3D — Lobby & Battle</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- ================= MAIN LOBBY ================= -->
+    <div id="lobby">
+      <!-- TOP BAR -->
+      <div class="ff-top-bar">
+        <div class="ff-top-left">
+          <div class="ff-profile">
+            <div class="ff-avatar">1</div>
+            <div class="ff-profile-info">
+              <input id="playerNameInput" type="text" value="PLAYER_01" maxlength="14" />
+              <div class="ff-badge-row">BRONZE • LVL 1</div>
+            </div>
+          </div>
+
+          <div class="ff-currency" title="Token Coins">
+            <span class="coin-icon">🪙</span>
+            <span id="coinVal">25387</span>
+          </div>
+
+          <div class="ff-currency ff-dia" id="btnDiamondTopUp" title="Purchase Diamonds">
+            <span class="dia-icon">💎</span>
+            <span id="diamondVal">400</span>
+            <button class="dia-plus">+</button>
+          </div>
+        </div>
+
+        <div class="ff-top-right">
+          <div class="ff-logo">FREE FIRE <span>3D</span></div>
+          <button class="ff-icon-btn" id="btnAddFriendTop" title="Add Friend">➕👤</button>
+          <button class="ff-icon-btn" id="btnFriendListTop" title="Friend List">👥</button>
+          <button class="ff-icon-btn" id="btnMail" title="Mail Box">✉️<span class="red-dot" id="mailDot"></span></button>
+          <button class="ff-icon-btn" id="btnSettings" title="Settings">⚙️</button>
+        </div>
+      </div>
+
+      <!-- LEFT MENU -->
+      <div class="ff-left-menu">
+        <button class="ff-side-btn" id="btnStore"><span>🛒</span> STORE</button>
+        <button class="ff-side-btn" id="btnEvents"><span>📅</span> EVENTS <span class="mini-dot"></span></button>
+        <button class="ff-side-btn" id="btnMissions"><span>📋</span> MISSIONS <span class="mini-dot"></span></button>
+      </div>
+
+      <!-- RIGHT COLLAPSIBLE FRIEND BAR -->
+      <div id="friendDrawer" class="friend-drawer">
+        <button id="toggleFriendBar" class="drawer-toggle" title="Hide / Show Friends">▶</button>
+        <div class="drawer-header">
+          <span>FRIENDS (<span id="onlineCount">3</span>)</span>
+          <button id="btnAddFriendSide" class="drawer-add-btn">+ ADD</button>
+        </div>
+        <div id="friendList" class="friend-list"></div>
+      </div>
+
+      <!-- BOTTOM BAR -->
+      <div class="ff-bottom-bar">
+        <div class="ff-bottom-left">
+          <button class="ff-nav-btn" id="btnVault">🎒 VAULT</button>
+          <button class="ff-nav-btn" id="btnWeapons">🔫 WEAPONS</button>
+          <button class="ff-nav-btn" id="btnPreset">⚡ PRESET</button>
+        </div>
+
+        <div class="ff-bottom-right">
+          <div class="squad-switch" id="squadSwitch">
+            <button class="sq-btn active" data-squad="solo">SOLO</button>
+            <button class="sq-btn" data-squad="duo">DUO</button>
+            <button class="sq-btn" data-squad="squad">SQUAD</button>
+          </div>
+          <div class="ff-mode-card" id="btnModeCard">
+            <div class="mode-rank">🏆 539</div>
+            <div class="mode-info">
+              <div id="modeTitleText">BR-RANKED</div>
+              <small id="modeMapText">Bermuda • 8 Bots</small>
+            </div>
+          </div>
+          <button id="startMatchBtn">START</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FULL-SCREEN PAGE HOST (Store / Vault / Weapons / Preset / Mail) -->
+    <div id="ffPage" class="ff-page">
+      <div class="ff-page-head">
+        <h2 id="ffPageTitle">PAGE</h2>
+        <button class="ff-page-close" id="ffPageClose">✕</button>
+      </div>
+      <div class="ff-page-body" id="ffPageBody"></div>
+    </div>
+
+    <!-- SMALL MODAL (used for confirm/settings/mode picker only) -->
+    <div id="ffModal" style="display: none;">
+      <div class="ff-modal-box">
+        <div class="ff-modal-head">
+          <span id="ffModalTitle">TITLE</span>
+          <button id="ffModalClose">✕</button>
+        </div>
+        <div id="ffModalBody" class="ff-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- PAUSE / GAME OVER OVERLAY -->
+    <div id="overlay" style="display: none;">
+      <h1 id="overlayTitle">PAUSED</h1>
+      <p id="overlaySub">Click Resume to jump back in</p>
+      <div class="overlay-btns">
+        <button id="playBtn">RESUME</button>
+        <button id="backLobbyBtn" class="sec-btn">LOBBY</button>
+      </div>
+    </div>
+
+    <!-- AWM SNIPER SCOPE -->
+    <div id="sniperScope">
+      <div class="scope-line-h"></div>
+      <div class="scope-line-v"></div>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" style="display: none;">
+      <canvas id="minimap" width="150" height="150"></canvas>
+
+      <div class="top-bar">
+        <div class="stat">ALIVE: <span id="aliveCount">9</span></div>
+        <div class="stat">KILLS: <span id="killCount">0</span></div>
+        <div class="stat zone-warn" id="zoneStatus">SAFE ZONE</div>
+      </div>
+
+      <div id="killFeed"></div>
+      <div id="crosshair"><span class="dot"></span></div>
+      <div id="hitMarker"></div>
+      <div id="damageContainer"></div>
+
+      <div id="healBarBox">
+        <div class="heal-label">USING MEDKIT...</div>
+        <div class="heal-track"><div id="healFill"></div></div>
+      </div>
+
+      <div class="bottom-bar">
+        <div class="utility-col">
+          <div class="util-btn">[G] GLOO: <span id="glooCount">3</span></div>
+          <div class="util-btn">[H] MEDKIT: <span id="medCount">2</span></div>
+        </div>
+
+        <div class="center-col">
+          <div class="stance-row">
+            <span class="stance-badge" id="stanceText">STAND</span>
+            <span class="weapon-name" id="weaponName">AK-47</span>
+          </div>
+          <div class="hp-box">
+            <div class="hp-label">HP <span id="hpText">200</span>/200</div>
+            <div class="hp-track"><div id="hpFill"></div></div>
+          </div>
+        </div>
+
+        <div class="weapon-col">
+          <div class="ammo-box">
+            <span id="ammoText">30</span> / <span id="magText">30</span>
+          </div>
+          <div class="weapon-slots">
+            <div class="w-slot active" id="slot0">1: AK-47</div>
+            <div class="w-slot" id="slot1">2: M1887</div>
+            <div class="w-slot" id="slot2">3: AWM</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="mobileControls" style="display: none;">
+        <div id="joyZone"><div id="joyKnob"></div></div>
+        <div id="aimZone"></div>
+        <button class="m-btn m-fire" id="mFire">FIRE</button>
+        <button class="m-btn m-scope" id="mScope">SCOPE</button>
+        <button class="m-btn m-jump" id="mJump">JUMP</button>
+        <button class="m-btn m-crouch" id="mCrouch">CROUCH</button>
+        <button class="m-btn m-gloo" id="mGloo">GLOO</button>
+        <button class="m-btn m-med" id="mMed">MED</button>
+        <button class="m-btn m-reload" id="mReload">R</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
