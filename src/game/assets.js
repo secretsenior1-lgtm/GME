@@ -19,8 +19,8 @@ const ANIM_SPECS = [
   { key: 'stableJump', url: '/models/animations/stable_jump.fbx' },
   { key: 'runningJump', url: '/models/animations/running_jump.fbx' },
   { key: 'fire', url: '/models/animations/fire.fbx' },
-  { key: 'crouchFire', url: '/models/animations/crouch_fire.fbx' },
-  { key: 'jumpFire', url: '/models/animations/jump_fire.fbx' }
+  { key: 'crouchFire', url: '/models/animations/crouchFire.fbx' },
+  { key: 'jumpFire', url: '/models/animations/jumpFire.fbx' }
 ];
 
 const CUSTOM_MODEL_SPECS = [

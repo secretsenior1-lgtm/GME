@@ -209,14 +209,13 @@ export function createCharacterInstance(color, forLobby = false, isEnemy = false
 // Smooth fallback recoil/stance adjustment when custom fire FBX clips aren't provided
 function applyFiringFallbackPose(group, targetKey, isFiring) {
   if (!group || !group.userData) return;
-  const { handMount, modelPivot } = group.userData;
-  if (handMount) {
-    handMount.rotation.x = isFiring ? -0.22 : 0;
-  }
-  if (modelPivot && targetKey === 'crouchFire') {
-    modelPivot.position.y = -0.25;
-  } else if (modelPivot) {
+  const { handMount, modelPivot, actions } = group.userData;
+  if (modelPivot) {
     modelPivot.position.y = 0;
+  }
+  const hasDedicatedClip = Boolean(actions && actions[targetKey]);
+  if (handMount) {
+    handMount.rotation.x = (isFiring && !hasDedicatedClip) ? -0.22 : 0;
   }
 }
 
