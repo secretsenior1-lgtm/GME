@@ -13,7 +13,7 @@ const isTouchDevice = 'ontouchstart' in window || /Android|iPhone|iPad|iPod/i.te
 export const game = {
   sfxEnabled: true,
   mobileMode: isTouchDevice,
-  ultraGraphics: !isTouchDevice,
+  ultraGraphics: true, // Enabled by default on both PC and Mobile
   safeZoneEnabled: true,
   lookSensitivity: Number(localStorage.getItem('ff_look_sens')) || 1.0,
   allAssetsReady: false,
@@ -24,7 +24,7 @@ export const game = {
   currentSquadType: 'solo',
   squadMembersState: [null, null, null],
   playerTemplate: null,
-  lobbyYaw: Math.PI // Faces front toward the lobby camera
+  lobbyYaw: Math.PI
 };
 
 export const playerModel = { group: null, muzzle: null };

@@ -9,18 +9,25 @@ scene.background = null;
 scene.fog = new THREE.FogExp2(0x101828, 0.015);
 
 export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 600);
-export const renderer = new THREE.WebGLRenderer({ antialias: !game.mobileMode, alpha: true, powerPreference: 'high-performance' });
+export const renderer = new THREE.WebGLRenderer({
+  antialias: true, // Smooth edges on both PC and Mobile
+  alpha: true,
+  powerPreference: 'high-performance'
+});
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, game.ultraGraphics ? 1.5 : 1.0));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, game.ultraGraphics ? 2.0 : 1.35));
 renderer.shadowMap.enabled = game.ultraGraphics;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.22;
 document.body.appendChild(renderer.domElement);
 
+export const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
 export function toggleGraphics() {
   game.ultraGraphics = !game.ultraGraphics;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, game.ultraGraphics ? 1.5 : 1.0));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, game.ultraGraphics ? 2.0 : 1.35));
   renderer.shadowMap.enabled = game.ultraGraphics;
   return game.ultraGraphics ? 'ULTRA' : 'SMOOTH';
 }

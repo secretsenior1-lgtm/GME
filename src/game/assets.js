@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { game, mapBounds, spawnAnchor, mapSurfaces, customModels, animations } from './state.js';
-import { battleMap, findSafeSpawnPoint, resetSafeZone } from './world.js';
+import { battleMap, findSafeSpawnPoint, resetSafeZone, maxAnisotropy } from './world.js';
 
 const gltfLoader = new GLTFLoader();
 const fbxLoader = new FBXLoader();
@@ -86,6 +86,15 @@ function normalizeModelTemplate(rawScene, mode, targetSize, yLift, isGlooWall = 
     if (child.isMesh) {
       child.castShadow = game.ultraGraphics && !isGlooWall;
       child.receiveShadow = game.ultraGraphics;
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => {
+          if (m.map) {
+            m.map.anisotropy = maxAnisotropy;
+            m.map.needsUpdate = true;
+          }
+        });
+      }
       if (isGlooWall) { child.userData.isObstacle = true; child.userData.isGloo = true; }
     }
   });
@@ -115,7 +124,13 @@ function loadMapFromBlob(blob) {
           child.receiveShadow = game.ultraGraphics;
           if (child.material) {
             const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((m) => { if (m.color) m.color.offsetHSL(0, 0.18, 0.03); });
+            mats.forEach((m) => {
+              if (m.color) m.color.offsetHSL(0, 0.18, 0.03);
+              if (m.map) {
+                m.map.anisotropy = maxAnisotropy;
+                m.map.needsUpdate = true;
+              }
+            });
           }
           mapSurfaces.push(child);
 
