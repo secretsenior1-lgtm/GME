@@ -107,7 +107,10 @@ const gltfLoader = new GLTFLoader();
 const mapBounds = { minX: -110, maxX: 110, minY: 0, maxY: 20, minZ: -110, maxZ: 110 };
 const spawnAnchor = new THREE.Vector3(0, 0, 0);
 
-// ================= 4. MAP FETCH, RE-CENTERING & TERRAIN ANCHOR =================
+// ================= 4. ONCE-PER-DEVICE MAP CACHE (map.glb) =================
+const MAP_URL = '/map/source/map.glb';
+const MAP_CACHE_NAME = 'ff-map-cache-v1';
+
 let isMapDownloaded = false;
 const mapDownloadBox = document.getElementById('mapDownloadBox');
 const downloadMapBtn = document.getElementById('downloadMapBtn');
@@ -115,14 +118,103 @@ const mapProgressFill = document.getElementById('mapProgressFill');
 const mapProgressText = document.getElementById('mapProgressText');
 const startMatchBtn = document.getElementById('startMatchBtn');
 
+function loadMapFromBlob(blob) {
+  const blobUrl = URL.createObjectURL(blob);
+
+  gltfLoader.load(blobUrl, (gltf) => {
+    const object = gltf.scene;
+    object.scale.setScalar(1);
+    object.position.set(0, 0, 0);
+    object.updateMatrixWorld(true);
+
+    const rawBox = new THREE.Box3().setFromObject(object);
+    const center = rawBox.getCenter(new THREE.Vector3());
+    object.position.set(-center.x, -rawBox.min.y, -center.z);
+    object.updateMatrixWorld(true);
+
+    let largestMesh = null;
+    let largestArea = 0;
+
+    object.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = false;
+        child.receiveShadow = ultraGraphics;
+        if (child.material) {
+          if (Array.isArray(child.material)) {
+            child.material.forEach((m) => {
+              m.side = THREE.DoubleSide;
+              if (m.color) m.color.offsetHSL(0, 0.18, 0.03);
+            });
+          } else {
+            child.material.side = THREE.DoubleSide;
+            if (child.material.color) child.material.color.offsetHSL(0, 0.18, 0.03);
+          }
+        }
+        mapSurfaces.push(child);
+
+        const mBox = new THREE.Box3().setFromObject(child);
+        const mSize = mBox.getSize(new THREE.Vector3());
+        const area = mSize.x * mSize.z;
+        if (area > largestArea) {
+          largestArea = area;
+          largestMesh = child;
+        }
+      }
+    });
+
+    battleMap.add(object);
+    URL.revokeObjectURL(blobUrl);
+
+    const box = new THREE.Box3().setFromObject(object);
+    if (isFinite(box.min.x) && (box.max.x - box.min.x) > 10) {
+      const margin = 3.5;
+      mapBounds.minX = box.min.x + margin;
+      mapBounds.maxX = box.max.x - margin;
+      mapBounds.minY = box.min.y;
+      mapBounds.maxY = box.max.y;
+      mapBounds.minZ = box.min.z + margin;
+      mapBounds.maxZ = box.max.z - margin;
+    }
+
+    if (largestMesh) {
+      const tBox = new THREE.Box3().setFromObject(largestMesh);
+      const tCenter = tBox.getCenter(new THREE.Vector3());
+      spawnAnchor.copy(findSafeSpawnPoint(tCenter.x, tCenter.z));
+    } else {
+      spawnAnchor.copy(findSafeSpawnPoint(0, 0));
+    }
+
+    isMapDownloaded = true;
+    mapDownloadBox.style.display = 'none';
+    startMatchBtn.textContent = 'START';
+    startMatchBtn.disabled = false;
+    startMatchBtn.classList.add('start-ready');
+
+    if (!player.inLobby) {
+      placePlayerAtMapCenter();
+      spawnBots(selectedBotCount);
+      spawnGroundLoot();
+    }
+  }, undefined, (err) => {
+    console.error('GLB parse failed:', err);
+    URL.revokeObjectURL(blobUrl);
+    mapDownloadBox.style.display = 'flex';
+    mapProgressText.textContent = 'Map load failed. Tap to retry.';
+    downloadMapBtn.style.display = 'block';
+    downloadMapBtn.disabled = false;
+  });
+}
+
 async function downloadAndLoadMap() {
   if (isMapDownloaded) return;
   downloadMapBtn.disabled = true;
   mapProgressText.textContent = 'Connecting...';
 
   try {
-    const response = await fetch('/map/source/your_map.glb');
-    const totalBytes = Number(response.headers.get('Content-Length')) || 54079840;
+    const response = await fetch(MAP_URL);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const totalBytes = Number(response.headers.get('Content-Length')) || 0;
     const reader = response.body.getReader();
     const chunks = [];
     let receivedBytes = 0;
@@ -132,110 +224,80 @@ async function downloadAndLoadMap() {
       if (done) break;
       chunks.push(value);
       receivedBytes += value.length;
-      const percent = Math.min(100, Math.round((receivedBytes / totalBytes) * 100));
+
       const mbDone = (receivedBytes / (1024 * 1024)).toFixed(1);
-      const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1);
-      mapProgressFill.style.width = `${percent}%`;
-      mapProgressText.textContent = `Downloading Map: ${percent}% (${mbDone} / ${mbTotal} MB)`;
+      if (totalBytes > 0) {
+        const percent = Math.min(100, Math.round((receivedBytes / totalBytes) * 100));
+        const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1);
+        mapProgressFill.style.width = `${percent}%`;
+        mapProgressText.textContent = `Downloading Map: ${percent}% (${mbDone} / ${mbTotal} MB)`;
+      } else {
+        mapProgressFill.style.width = '65%';
+        mapProgressText.textContent = `Downloading Map: ${mbDone} MB...`;
+      }
+    }
+
+    mapProgressFill.style.width = '100%';
+    mapProgressText.textContent = 'Saving to Device...';
+    const blob = new Blob(chunks, { type: 'model/gltf-binary' });
+
+    // Save permanently in device cache so user never has to download again
+    if ('caches' in window) {
+      try {
+        const cache = await caches.open(MAP_CACHE_NAME);
+        await cache.put(MAP_URL, new Response(blob, {
+          headers: { 'Content-Type': 'model/gltf-binary' }
+        }));
+      } catch (cacheErr) {
+        console.warn('Device cache save skipped:', cacheErr);
+      }
     }
 
     mapProgressText.textContent = 'Building 3D Map...';
-    const blob = new Blob(chunks, { type: 'model/gltf-binary' });
-    const blobUrl = URL.createObjectURL(blob);
-
-    gltfLoader.load(blobUrl, (gltf) => {
-      const object = gltf.scene;
-      object.scale.setScalar(1);
-      object.position.set(0, 0, 0);
-      object.updateMatrixWorld(true);
-
-      const rawBox = new THREE.Box3().setFromObject(object);
-      const center = rawBox.getCenter(new THREE.Vector3());
-      object.position.set(-center.x, -rawBox.min.y, -center.z);
-      object.updateMatrixWorld(true);
-
-      let largestMesh = null;
-      let largestArea = 0;
-
-      object.traverse((child) => {
-        if (child.isMesh) {
-          child.castShadow = false;
-          child.receiveShadow = ultraGraphics;
-          if (child.material) {
-            if (Array.isArray(child.material)) {
-              child.material.forEach((m) => {
-                m.side = THREE.DoubleSide;
-                if (m.color) m.color.offsetHSL(0, 0.18, 0.03);
-              });
-            } else {
-              child.material.side = THREE.DoubleSide;
-              if (child.material.color) child.material.color.offsetHSL(0, 0.18, 0.03);
-            }
-          }
-          mapSurfaces.push(child);
-
-          const mBox = new THREE.Box3().setFromObject(child);
-          const mSize = mBox.getSize(new THREE.Vector3());
-          const area = mSize.x * mSize.z;
-          if (area > largestArea) {
-            largestArea = area;
-            largestMesh = child;
-          }
-        }
-      });
-
-      battleMap.add(object);
-      URL.revokeObjectURL(blobUrl);
-
-      const box = new THREE.Box3().setFromObject(object);
-      if (isFinite(box.min.x) && (box.max.x - box.min.x) > 10) {
-        const margin = 3.5;
-        mapBounds.minX = box.min.x + margin;
-        mapBounds.maxX = box.max.x - margin;
-        mapBounds.minY = box.min.y;
-        mapBounds.maxY = box.max.y;
-        mapBounds.minZ = box.min.z + margin;
-        mapBounds.maxZ = box.max.z - margin;
-      }
-
-      if (largestMesh) {
-        const tBox = new THREE.Box3().setFromObject(largestMesh);
-        const tCenter = tBox.getCenter(new THREE.Vector3());
-        spawnAnchor.copy(findSafeSpawnPoint(tCenter.x, tCenter.z));
-      } else {
-        spawnAnchor.copy(findSafeSpawnPoint(0, 0));
-      }
-
-      isMapDownloaded = true;
-      mapProgressFill.style.width = '100%';
-      mapProgressText.textContent = 'Map Ready!';
-      downloadMapBtn.style.display = 'none';
-      startMatchBtn.disabled = false;
-      startMatchBtn.classList.add('start-ready');
-      setTimeout(() => { mapDownloadBox.style.display = 'none'; }, 1000);
-
-      if (!player.inLobby) {
-        placePlayerAtMapCenter();
-        spawnBots(selectedBotCount);
-        spawnGroundLoot();
-      }
-    });
+    downloadMapBtn.style.display = 'none';
+    loadMapFromBlob(blob);
   } catch (error) {
     console.error('GLB Map failed:', error);
     mapProgressText.textContent = 'Download failed. Tap to retry.';
+    downloadMapBtn.style.display = 'block';
     downloadMapBtn.disabled = false;
   }
 }
 
-if (mobileMode) {
-  mapDownloadBox.style.display = 'flex';
+async function initMapSystem() {
   startMatchBtn.disabled = true;
   startMatchBtn.classList.remove('start-ready');
-  downloadMapBtn.addEventListener('click', downloadAndLoadMap);
-} else {
-  startMatchBtn.classList.add('start-ready');
-  downloadAndLoadMap();
+
+  // Check if map.glb is already downloaded on this device
+  if ('caches' in window) {
+    try {
+      const cache = await caches.open(MAP_CACHE_NAME);
+      const cachedResp = await cache.match(MAP_URL);
+      if (cachedResp) {
+        mapDownloadBox.style.display = 'none';
+        startMatchBtn.textContent = 'LOADING...';
+        const blob = await cachedResp.blob();
+        loadMapFromBlob(blob);
+        return;
+      }
+    } catch (err) {
+      console.warn('Cache check failed:', err);
+    }
+  }
+
+  // Not yet downloaded on this device
+  if (mobileMode) {
+    mapDownloadBox.style.display = 'flex';
+    mapProgressText.textContent = 'Download Map Once to Play';
+    downloadMapBtn.addEventListener('click', downloadAndLoadMap);
+  } else {
+    mapDownloadBox.style.display = 'none';
+    startMatchBtn.textContent = 'LOADING...';
+    downloadAndLoadMap();
+  }
 }
+
+initMapSystem();
 
 // ================= 5. CHARACTER LOADER, TRANSPARENT SQUAD SLOTS & HEAD NAMEPLATES =================
 let playerTemplate = null;
@@ -1177,7 +1239,6 @@ function animate() {
       b.model.group.rotation.y = Math.atan2(-toP.x, -toP.z);
 
       if (dist <= b.stopDist) {
-        // Enemy will NOT shoot or kill player if player HP is 50 or lower
         if (b.hp > 5 && player.hp > 50 && now - b.lastShot > 1.25) {
           const orig = bPos.clone().add(new THREE.Vector3(0, 0.18, 0));
           const tgt = player.pos.clone().add(new THREE.Vector3(0, 0.18, 0));
