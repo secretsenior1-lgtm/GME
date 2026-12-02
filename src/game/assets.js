@@ -7,8 +7,29 @@ import { battleMap, findSafeSpawnPoint, resetSafeZone, maxAnisotropy } from './w
 const gltfLoader = new GLTFLoader();
 const fbxLoader = new FBXLoader();
 
-const ASSET_CACHE_NAME = 'ff-all-assets-v3';
-const MAP_URL = '/map/source/map.glb';
+// Add exact filenames here if any texture image only exists in /berm/source/ instead of /berm/textures/
+const SOURCE_TEXTURES = new Set([
+  // e.g. 'ground_diff.png',
+]);
+
+const textureManager = new THREE.LoadingManager();
+textureManager.setURLModifier((url) => {
+  if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http')) {
+    return url;
+  }
+  const cleanName = url.split('/').pop().split('\\').pop();
+  if (/\.(png|jpg|jpeg|webp|tga|bmp)$/i.test(cleanName)) {
+    return SOURCE_TEXTURES.has(cleanName)
+      ? `/berm/source/${cleanName}`
+      : `/berm/textures/${cleanName}`;
+  }
+  return url;
+});
+
+const mapFbxLoader = new FBXLoader(textureManager);
+
+const ASSET_CACHE_NAME = 'ff-all-assets-berm-v1';
+const MAP_URL = '/berm/source/map.fbx';
 
 const ANIM_SPECS = [
   { key: 'idle', url: '/models/animations/idle.fbx' },
@@ -87,8 +108,8 @@ function normalizeModelTemplate(rawScene, mode, targetSize, yLift, isGlooWall = 
 
   rawScene.traverse((child) => {
     if (child.isMesh) {
-      child.castShadow = game.ultraGraphics && !isGlooWall;
-      child.receiveShadow = game.ultraGraphics;
+      child.castShadow = !game.mobileMode && game.ultraGraphics && !isGlooWall;
+      child.receiveShadow = !game.mobileMode && game.ultraGraphics;
       if (child.material) {
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
@@ -106,80 +127,119 @@ function normalizeModelTemplate(rawScene, mode, targetSize, yLift, isGlooWall = 
   return wrapper;
 }
 
-function loadMapFromBlob(blob) {
+function registerMapObject(object) {
+  mapSurfaces.length = 0;
+  battleMap.clear();
+  if (window.__zoneWallMesh) battleMap.add(window.__zoneWallMesh);
+
+  object.updateMatrixWorld(true);
+  const preBox = new THREE.Box3().setFromObject(object);
+  const preSize = preBox.getSize(new THREE.Vector3());
+  const maxSpan = Math.max(preSize.x, preSize.z);
+  const unitScale = maxSpan > 1200 ? 0.01 : maxSpan > 450 ? 0.05 : 1.0;
+
+  object.scale.setScalar(unitScale);
+  object.position.set(0, 0, 0);
+  object.updateMatrixWorld(true);
+
+  const rawBox = new THREE.Box3().setFromObject(object);
+  const center = rawBox.getCenter(new THREE.Vector3());
+  object.position.set(-center.x, -rawBox.min.y, -center.z);
+  object.updateMatrixWorld(true);
+
+  let largestMesh = null;
+  let largestArea = 0;
+
+  object.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = false;
+      child.receiveShadow = !game.mobileMode && game.ultraGraphics;
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => {
+          if (m.color) m.color.offsetHSL(0, 0.18, 0.03);
+          if (m.map) {
+            m.map.anisotropy = maxAnisotropy;
+            m.map.needsUpdate = true;
+          }
+        });
+      }
+      mapSurfaces.push(child);
+
+      const mBox = new THREE.Box3().setFromObject(child);
+      const mSize = mBox.getSize(new THREE.Vector3());
+      const area = mSize.x * mSize.z;
+      if (area > largestArea) {
+        largestArea = area;
+        largestMesh = child;
+      }
+    }
+  });
+
+  battleMap.add(object);
+
+  const box = new THREE.Box3().setFromObject(object);
+  if (isFinite(box.min.x) && (box.max.x - box.min.x) > 10) {
+    const margin = 3.5;
+    mapBounds.minX = box.min.x + margin;
+    mapBounds.maxX = box.max.x - margin;
+    mapBounds.minY = box.min.y;
+    mapBounds.maxY = box.max.y;
+    mapBounds.minZ = box.min.z + margin;
+    mapBounds.maxZ = box.max.z - margin;
+  }
+
+  if (largestMesh) {
+    const tBox = new THREE.Box3().setFromObject(largestMesh);
+    const tCenter = tBox.getCenter(new THREE.Vector3());
+    spawnAnchor.copy(findSafeSpawnPoint(tCenter.x, tCenter.z));
+  } else {
+    spawnAnchor.copy(findSafeSpawnPoint(0, 0));
+  }
+
+  resetSafeZone();
+}
+
+function loadMapFbxFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const blobUrl = URL.createObjectURL(blob);
-    gltfLoader.load(blobUrl, (gltf) => {
-      const object = gltf.scene;
-      object.scale.setScalar(1);
-      object.position.set(0, 0, 0);
-      object.updateMatrixWorld(true);
-
-      const rawBox = new THREE.Box3().setFromObject(object);
-      const center = rawBox.getCenter(new THREE.Vector3());
-      object.position.set(-center.x, -rawBox.min.y, -center.z);
-      object.updateMatrixWorld(true);
-
-      let largestMesh = null, largestArea = 0;
-      object.traverse((child) => {
-        if (child.isMesh) {
-          child.castShadow = false;
-          child.receiveShadow = game.ultraGraphics;
-          if (child.material) {
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((m) => {
-              if (m.color) m.color.offsetHSL(0, 0.18, 0.03);
-              if (m.map) {
-                m.map.anisotropy = maxAnisotropy;
-                m.map.needsUpdate = true;
-              }
-            });
-          }
-          mapSurfaces.push(child);
-
-          const mBox = new THREE.Box3().setFromObject(child);
-          const mSize = mBox.getSize(new THREE.Vector3());
-          const area = mSize.x * mSize.z;
-          if (area > largestArea) { largestArea = area; largestMesh = child; }
-        }
-      });
-
-      battleMap.add(object);
-      URL.revokeObjectURL(blobUrl);
-
-      const box = new THREE.Box3().setFromObject(object);
-      if (isFinite(box.min.x) && (box.max.x - box.min.x) > 10) {
-        const margin = 3.5;
-        mapBounds.minX = box.min.x + margin; mapBounds.maxX = box.max.x - margin;
-        mapBounds.minY = box.min.y; mapBounds.maxY = box.max.y;
-        mapBounds.minZ = box.min.z + margin; mapBounds.maxZ = box.max.z - margin;
+    mapFbxLoader.load(
+      blobUrl,
+      (fbx) => {
+        URL.revokeObjectURL(blobUrl);
+        registerMapObject(fbx);
+        resolve();
+      },
+      undefined,
+      (err) => {
+        URL.revokeObjectURL(blobUrl);
+        reject(err);
       }
-
-      if (largestMesh) {
-        const tBox = new THREE.Box3().setFromObject(largestMesh);
-        const tCenter = tBox.getCenter(new THREE.Vector3());
-        spawnAnchor.copy(findSafeSpawnPoint(tCenter.x, tCenter.z));
-      } else {
-        spawnAnchor.copy(findSafeSpawnPoint(0, 0));
-      }
-
-      resetSafeZone();
-      resolve();
-    }, undefined, (err) => { URL.revokeObjectURL(blobUrl); reject(err); });
+    );
   });
 }
 
 function parseFbxBlob(blob) {
   return new Promise((resolve, reject) => {
     const blobUrl = URL.createObjectURL(blob);
-    fbxLoader.load(blobUrl, (fbx) => { URL.revokeObjectURL(blobUrl); resolve(fbx); }, undefined, (err) => { URL.revokeObjectURL(blobUrl); reject(err); });
+    fbxLoader.load(
+      blobUrl,
+      (fbx) => { URL.revokeObjectURL(blobUrl); resolve(fbx); },
+      undefined,
+      (err) => { URL.revokeObjectURL(blobUrl); reject(err); }
+    );
   });
 }
 
 function parseGlbBlob(blob) {
   return new Promise((resolve, reject) => {
     const blobUrl = URL.createObjectURL(blob);
-    gltfLoader.load(blobUrl, (gltf) => { URL.revokeObjectURL(blobUrl); resolve(gltf); }, undefined, (err) => { URL.revokeObjectURL(blobUrl); reject(err); });
+    gltfLoader.load(
+      blobUrl,
+      (gltf) => { URL.revokeObjectURL(blobUrl); resolve(gltf); },
+      undefined,
+      (err) => { URL.revokeObjectURL(blobUrl); reject(err); }
+    );
   });
 }
 
@@ -270,12 +330,12 @@ export function initAssetSystem({ onCharacterReady, onAllReady }) {
     };
 
     try {
-      setProgress('Downloading Map');
+      setProgress('Downloading Berm Map');
       const mapBlob = await fetchWithCache(MAP_URL, (rec, tot) => {
-        setProgress('Downloading Map', tot > 0 ? rec / tot : 0.5);
+        setProgress('Downloading Berm Map', tot > 0 ? rec / tot : 0.5);
       });
       setProgress('Building 3D Map', 0.9);
-      await loadMapFromBlob(mapBlob);
+      await loadMapFbxFromBlob(mapBlob);
       completedSteps++;
 
       let baseCharacterFbx = null;
@@ -285,7 +345,7 @@ export function initAssetSystem({ onCharacterReady, onAllReady }) {
           const blob = await fetchWithCache(spec.url);
           const fbx = await parseFbxBlob(blob);
           if (fbx.animations && fbx.animations.length > 0) animations[spec.key] = fbx.animations[0];
-          if (!baseCharacterFbx) {
+          if (!baseCharacterFbx && spec.key === 'idle') {
             let hasMesh = false;
             fbx.traverse((c) => { if (c.isMesh) hasMesh = true; });
             if (hasMesh) baseCharacterFbx = fbx;
@@ -294,6 +354,11 @@ export function initAssetSystem({ onCharacterReady, onAllReady }) {
         completedSteps++;
       }
 
+      if (!baseCharacterFbx) {
+        for (const key of Object.keys(animations)) {
+          if (animations[key]) break;
+        }
+      }
       if (baseCharacterFbx && onCharacterReady) onCharacterReady(baseCharacterFbx);
 
       for (const spec of CUSTOM_MODEL_SPECS) {
@@ -309,7 +374,7 @@ export function initAssetSystem({ onCharacterReady, onAllReady }) {
       }
 
       if (onAllReady) onAllReady();
-      localStorage.setItem('ff_assets_cached_v3', '1');
+      localStorage.setItem('ff_assets_cached_berm_v1', '1');
       game.allAssetsReady = true;
       mapProgressFill.style.width = '100%';
       mapProgressText.textContent = 'All Assets Ready!';
@@ -329,7 +394,7 @@ export function initAssetSystem({ onCharacterReady, onAllReady }) {
   startMatchBtn.disabled = true;
   startMatchBtn.classList.remove('start-ready');
 
-  const alreadyCached = localStorage.getItem('ff_assets_cached_v3') === '1';
+  const alreadyCached = localStorage.getItem('ff_assets_cached_berm_v1') === '1';
   if (alreadyCached || !game.mobileMode) {
     startMatchBtn.textContent = 'LOADING...';
     downloadMapBtn.style.display = 'none';

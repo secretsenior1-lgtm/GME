@@ -19,6 +19,8 @@ import {
 } from './game/combat.js';
 import { initControls, updateMobileUI } from './game/controls.js';
 
+window.__zoneWallMesh = zoneWallMesh;
+
 const lobbyEl = document.getElementById('lobby');
 const hudEl = document.getElementById('hud');
 const overlayEl = document.getElementById('overlay');
@@ -102,7 +104,6 @@ function animate() {
   }
 
   if (player.isPlaying && playerModel.group) {
-    // 1. Safe Zone Shrink
     if (game.safeZoneEnabled) {
       zoneState.countdown -= dt;
       if (zoneState.countdown <= 0) {
@@ -132,7 +133,6 @@ function animate() {
       zoneStatusEl.className = 'stat zone-warn';
     }
 
-    // 2. Medkit & Auto-Fire
     if (player.isHealing) {
       player.healTimer += dt;
       healFillEl.style.width = `${(player.healTimer / 2.5) * 100}%`;
@@ -145,7 +145,6 @@ function animate() {
       game.fireAnimTimer = Math.max(0, game.fireAnimTimer - dt);
     }
 
-    // 3. Player Movement & Ground-Synced Speed Calculation
     let maxSpeed = 6.0;
     const isSprinting = keys['ShiftLeft'] || joyInput.isSprinting || game.manualSprint;
     if (isSprinting && !player.isCrouching && !player.isScoped && !player.isHealing) maxSpeed = 10.5;
@@ -193,7 +192,6 @@ function animate() {
       player.modelYaw = lerpAngle(player.modelYaw, player.yaw, 0.35);
     }
 
-    // 4. Jump & Gravity
     if (keys['Space'] && player.isGrounded) {
       game.stopRunForFire = false;
       player.velY = 3.2; player.isGrounded = false; player.isCrouching = false; stanceText.textContent = 'STAND';
@@ -204,7 +202,6 @@ function animate() {
       player.pos.y = game.cachedPlayerGroundY; player.velY = 0; player.isGrounded = true;
     }
 
-    // 5. Character Animations
     const isFiringNow = game.fireAnimTimer > 0;
     if (!player.isGrounded) {
       setCharacterAnimation(playerModel.group, isFiringNow ? 'jumpFire' : (isMoving ? 'runningJump' : 'stableJump'), 1.2);
@@ -232,7 +229,6 @@ function animate() {
 
     if (game.isDraggingGloo) updateGlooGhostTransform();
 
-    // 6. Loot, Bots & Minimap
     updateLoot(now);
     updateBots(dt, now, frameCount);
     const minimapStride = game.mobileMode ? 5 : 3;
