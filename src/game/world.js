@@ -8,40 +8,49 @@ export const scene = new THREE.Scene();
 scene.background = null;
 scene.fog = new THREE.FogExp2(0x101828, 0.015);
 
-export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 600);
+export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 450);
 export const renderer = new THREE.WebGLRenderer({
-  antialias: true, // Smooth edges on both PC and Mobile
+  antialias: !game.mobileMode, // Antialiasing on PC; off on mobile for 60 FPS
   alpha: true,
   powerPreference: 'high-performance'
 });
+
+function getTargetPixelRatio() {
+  if (game.mobileMode) {
+    return Math.min(window.devicePixelRatio, game.ultraGraphics ? 1.35 : 1.0);
+  }
+  return Math.min(window.devicePixelRatio, game.ultraGraphics ? 1.75 : 1.2);
+}
+
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, game.ultraGraphics ? 2.0 : 1.35));
-renderer.shadowMap.enabled = game.ultraGraphics;
+renderer.setPixelRatio(getTargetPixelRatio());
+// Real-time shadows are the #1 lag source on mobile GPUs — keep enabled on PC only
+renderer.shadowMap.enabled = !game.mobileMode && game.ultraGraphics;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.22;
 document.body.appendChild(renderer.domElement);
 
-export const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+// 4x anisotropy keeps mobile textures sharp with almost zero FPS cost
+export const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
 export function toggleGraphics() {
   game.ultraGraphics = !game.ultraGraphics;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, game.ultraGraphics ? 2.0 : 1.35));
-  renderer.shadowMap.enabled = game.ultraGraphics;
+  renderer.setPixelRatio(getTargetPixelRatio());
+  renderer.shadowMap.enabled = !game.mobileMode && game.ultraGraphics;
   return game.ultraGraphics ? 'ULTRA' : 'SMOOTH';
 }
 
 // ================= LIGHTING =================
-const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.95);
+const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.05);
 scene.add(hemiLight);
 
 const sun = new THREE.DirectionalLight(0xfff4e0, 1.85);
 sun.position.set(50, 85, 40);
-sun.castShadow = true;
+sun.castShadow = !game.mobileMode;
 sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -60; sun.shadow.camera.right = 60;
-sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
+sun.shadow.camera.left = -60; sun.shadow.camera.right = 60; sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
 scene.add(sun);
 
 const lobbyRimLight = new THREE.SpotLight(0x38bdf8, 5.0, 18, Math.PI / 4, 0.5);
@@ -55,14 +64,14 @@ scene.add(lobbyFill);
 // ================= LOBBY STAGE =================
 export const lobbyStage = new THREE.Group();
 const podium = new THREE.Mesh(
-  new THREE.CylinderGeometry(2.1, 2.5, 0.24, 36),
+  new THREE.CylinderGeometry(2.1, 2.5, 0.24, 32),
   new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.88, roughness: 0.2 })
 );
-podium.position.y = -0.12; podium.receiveShadow = true;
+podium.position.y = -0.12; podium.receiveShadow = !game.mobileMode;
 
-const innerRing = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.035, 16, 64), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+const innerRing = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.035, 12, 48), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
 innerRing.rotation.x = Math.PI / 2; innerRing.position.y = 0.01;
-const outerRing = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.025, 12, 64), new THREE.MeshBasicMaterial({ color: 0xffae00 }));
+const outerRing = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.025, 10, 48), new THREE.MeshBasicMaterial({ color: 0xffae00 }));
 outerRing.rotation.x = Math.PI / 2; outerRing.position.y = -0.22;
 
 const crateMat = new THREE.MeshStandardMaterial({ color: 0x263244, metalness: 0.65, roughness: 0.35 });
@@ -85,7 +94,7 @@ battleMap.visible = false;
 scene.add(battleMap);
 
 export const zoneWallMesh = new THREE.Mesh(
-  new THREE.CylinderGeometry(1, 1, 90, 64, 1, true),
+  new THREE.CylinderGeometry(1, 1, 90, 48, 1, true),
   new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
 );
 zoneWallMesh.position.set(0, 35, 0);
@@ -119,18 +128,20 @@ export function setEnvironment(inLobby) {
   applyCharacterScale(playerModel.group, inLobby);
 }
 
-// ================= COLLISIONS & TERRAIN RAYCASTING =================
+// ================= OPTIMIZED COLLISIONS & TERRAIN RAYCASTING =================
 const groundRay = new THREE.Raycaster();
 const wallRay = new THREE.Raycaster();
 const camRay = new THREE.Raycaster();
 wallRay.far = player.radius + 0.35;
 
+// 4 cardinal rays instead of 8 cuts mobile CPU collision cost in half
 const WALL_DIRS = [
   new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-  new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
-  new THREE.Vector3(0.707, 0, 0.707), new THREE.Vector3(-0.707, 0, 0.707),
-  new THREE.Vector3(0.707, 0, -0.707), new THREE.Vector3(-0.707, 0, -0.707)
+  new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
 ];
+
+const tempOrigin = new THREE.Vector3();
+const downDir = new THREE.Vector3(0, -1, 0);
 
 export function clampToMapX(x) { return Math.max(mapBounds.minX, Math.min(mapBounds.maxX, x)); }
 export function clampToMapZ(z) { return Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z)); }
@@ -138,12 +149,14 @@ export function clampToMapZ(z) { return Math.max(mapBounds.minZ, Math.min(mapBou
 export function getGroundHeightFast(x, z, currentY) {
   if (mapSurfaces.length === 0) return currentY;
   groundRay.far = 25;
-  groundRay.set(new THREE.Vector3(x, currentY + 2.5, z), new THREE.Vector3(0, -1, 0));
+  tempOrigin.set(x, currentY + 2.5, z);
+  groundRay.set(tempOrigin, downDir);
   const localHits = groundRay.intersectObjects(mapSurfaces, false);
   if (localHits.length > 0) return localHits[0].point.y;
 
   groundRay.far = 600;
-  groundRay.set(new THREE.Vector3(x, mapBounds.maxY + 80, z), new THREE.Vector3(0, -1, 0));
+  tempOrigin.set(x, mapBounds.maxY + 80, z);
+  groundRay.set(tempOrigin, downDir);
   const rescueHits = groundRay.intersectObjects(mapSurfaces, false);
   if (rescueHits.length > 0) return rescueHits[0].point.y;
   return null;
@@ -160,7 +173,8 @@ export function findSafeSpawnPoint(startX = 0, startZ = 0) {
       const ang = (s / steps) * Math.PI * 2;
       const x = clampToMapX(startX + Math.cos(ang) * r);
       const z = clampToMapZ(startZ + Math.sin(ang) * r);
-      groundRay.set(new THREE.Vector3(x, rayTop, z), new THREE.Vector3(0, -1, 0));
+      tempOrigin.set(x, rayTop, z);
+      groundRay.set(tempOrigin, downDir);
       const hits = groundRay.intersectObjects(mapSurfaces, false);
       if (hits.length > 0) return new THREE.Vector3(x, hits[0].point.y + 0.08, z);
     }
@@ -182,15 +196,19 @@ export function placePlayerAtMapCenter() {
 
 export function collidesWithWall(x, z, currentY) {
   if (x <= mapBounds.minX || x >= mapBounds.maxX || z <= mapBounds.minZ || z >= mapBounds.maxZ) return true;
-  const origin = new THREE.Vector3(x, currentY + 0.85, z);
-  const glooMeshes = glooWalls.map((g) => g.mesh);
+  tempOrigin.set(x, currentY + 0.85, z);
+  const glooMeshes = glooWalls.length > 0 ? glooWalls.map((g) => g.mesh) : null;
+
   for (let i = 0; i < WALL_DIRS.length; i++) {
-    wallRay.set(origin, WALL_DIRS[i]);
+    wallRay.set(tempOrigin, WALL_DIRS[i]);
     if (mapSurfaces.length > 0 && wallRay.intersectObjects(mapSurfaces, false).length > 0) return true;
-    if (glooMeshes.length > 0 && wallRay.intersectObjects(glooMeshes, true).length > 0) return true;
+    if (glooMeshes && wallRay.intersectObjects(glooMeshes, true).length > 0) return true;
   }
   return false;
 }
+
+let camCheckCounter = 0;
+let cachedCamDist = 3.2;
 
 export function updateBattleCamera(weapon) {
   camera.fov = THREE.MathUtils.lerp(camera.fov, player.isScoped ? weapon.scopeFov : 70, 0.2);
@@ -203,24 +221,25 @@ export function updateBattleCamera(weapon) {
       new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)),
       (player.isScoped && player.weaponIdx === 2) ? 0 : 0.55
     );
-  const camDist = player.isScoped ? (player.weaponIdx === 2 ? 0.2 : 1.2) : 3.2;
-  const camOffset = new THREE.Vector3(
+  const targetDist = player.isScoped ? (player.weaponIdx === 2 ? 0.2 : 1.2) : 3.2;
+  const camDir = new THREE.Vector3(
     Math.sin(player.yaw) * Math.cos(player.pitch),
     -Math.sin(player.pitch),
     Math.cos(player.yaw) * Math.cos(player.pitch)
-  ).multiplyScalar(camDist);
-  const desired = pivot.clone().add(camOffset);
+  ).normalize();
 
-  const camDir = camOffset.clone().normalize();
-  camRay.set(pivot, camDir);
-  camRay.far = camDist;
-  const camHits = camRay.intersectObjects([...mapSurfaces, ...glooWalls.map((g) => g.mesh)], true);
-  if (camHits.length > 0 && camHits[0].distance < camDist) {
-    camera.position.copy(pivot).addScaledVector(camDir, Math.max(0.25, camHits[0].distance - 0.35));
-  } else {
-    camera.position.copy(desired);
+  // Check camera-to-wall collision every 2nd frame on mobile to save CPU
+  camCheckCounter++;
+  if (!game.mobileMode || camCheckCounter % 2 === 0) {
+    camRay.set(pivot, camDir);
+    camRay.far = targetDist;
+    const camHits = camRay.intersectObjects(mapSurfaces, false);
+    cachedCamDist = (camHits.length > 0 && camHits[0].distance < targetDist)
+      ? Math.max(0.25, camHits[0].distance - 0.35)
+      : targetDist;
   }
 
+  camera.position.copy(pivot).addScaledVector(camDir, Math.min(targetDist, cachedCamDist));
   camera.rotation.order = 'YXZ';
   camera.rotation.y = player.yaw;
   camera.rotation.x = player.pitch;
