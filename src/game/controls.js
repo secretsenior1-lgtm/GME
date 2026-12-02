@@ -2,7 +2,8 @@ import { WEAPONS, game, player, keys, joyInput, initAudio, setSensitivity } from
 import { setEnvironment } from './world.js';
 import {
   selectSlot, updateScopeVisuals, deployGlooWall, startMedkit,
-  tryShoot, updateHUD, resetGame, closeReplacePrompt
+  tryShoot, updateHUD, resetGame, closeReplacePrompt, hasMovementInput,
+  beginGlooDrag, updateGlooDragOffset, finishGlooDragDeploy, cancelGlooDrag
 } from './combat.js';
 
 const lobbyEl = document.getElementById('lobby');
@@ -17,6 +18,7 @@ export function updateMobileUI() {
 
 export function pauseGame() {
   if (player.inLobby || player.isGameOver) return;
+  cancelGlooDrag();
   player.isPlaying = false;
   if (document.pointerLockElement) document.exitPointerLock();
   document.getElementById('overlayTitle').textContent = 'PAUSED';
@@ -26,10 +28,22 @@ export function pauseGame() {
   overlayEl.style.display = 'flex';
 }
 
+function triggerFireAction() {
+  if (player.isGrounded && hasMovementInput()) {
+    game.stopRunForFire = true;
+    game.manualSprint = false;
+    joyInput.isSprinting = false;
+    const mSprint = document.getElementById('mSprint');
+    if (mSprint) mSprint.classList.remove('active');
+    return;
+  }
+  player.mouseDown = true;
+  tryShoot();
+}
+
 export function initControls() {
   if (typeof game.lobbyYaw !== 'number') game.lobbyYaw = Math.PI;
 
-  // Launch fullscreen + landscape
   const launchOverlay = document.getElementById('launchOverlay');
   document.getElementById('launchPlayBtn').addEventListener('click', async () => {
     initAudio();
@@ -44,12 +58,10 @@ export function initControls() {
     launchOverlay.style.display = 'none';
   });
 
-  // Sensitivity slider
   setSensitivity(game.lookSensitivity);
   const sensSliderPause = document.getElementById('sensSliderPause');
   if (sensSliderPause) sensSliderPause.oninput = (e) => setSensitivity(Number(e.target.value) / 100);
 
-  // Pause / Resume / Back to Lobby
   document.getElementById('hudPauseBtn').onclick = pauseGame;
   document.getElementById('playBtn').onclick = () => {
     if (player.isGameOver) resetGame();
@@ -57,14 +69,15 @@ export function initControls() {
     if (game.mobileMode) player.isPlaying = true; else document.body.requestPointerLock();
   };
   document.getElementById('backLobbyBtn').onclick = () => {
+    cancelGlooDrag();
     player.inLobby = true; player.isPlaying = false;
     player.pos.set(0, 0, 0); player.yaw = 0; player.modelYaw = 0; player.pitch = 0;
+    game.stopRunForFire = false;
     closeReplacePrompt();
     setEnvironment(true);
     overlayEl.style.display = 'none'; hudEl.style.display = 'none'; lobbyEl.style.display = 'block';
   };
 
-  // 2-Slot tap/click buttons
   for (let i = 0; i < 2; i++) {
     const slotEl = document.getElementById(`slot${i}`);
     if (slotEl) {
@@ -147,6 +160,9 @@ export function initControls() {
   // Keyboard & Mouse
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
+    if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft'].includes(e.code)) {
+      game.stopRunForFire = false;
+    }
     if (e.code === 'KeyM' && !player.inLobby) { game.mobileMode = !game.mobileMode; updateMobileUI(); }
     if (!player.isPlaying) return;
     if (e.code === 'Digit1' || e.code === 'Numpad1') selectSlot(0);
@@ -170,16 +186,24 @@ export function initControls() {
     player.yaw -= e.movementX * sens;
     player.pitch = Math.max(-1.0, Math.min(1.0, player.pitch - e.movementY * sens));
   });
-  window.addEventListener('mousedown', (e) => { if (!player.isPlaying || game.mobileMode) return; if (e.button === 2) { player.isScoped = true; updateScopeVisuals(); } if (e.button === 0 && document.pointerLockElement) { player.mouseDown = true; tryShoot(); } });
-  window.addEventListener('mouseup', (e) => { if (e.button === 2) { player.isScoped = false; updateScopeVisuals(); } if (e.button === 0) player.mouseDown = false; });
+  window.addEventListener('mousedown', (e) => {
+    if (!player.isPlaying || game.mobileMode) return;
+    if (e.button === 2) { player.isScoped = true; updateScopeVisuals(); }
+    if (e.button === 0 && document.pointerLockElement) triggerFireAction();
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 2) { player.isScoped = false; updateScopeVisuals(); }
+    if (e.button === 0) player.mouseDown = false;
+  });
 
-  // Mobile Touch Controls
+  // Mobile Joystick
   const joyZone = document.getElementById('joyZone'), joyKnob = document.getElementById('joyKnob');
-  let joyCenter = null, joyTouchId = null, lastTouchAim = null, aimTouchId = null;
+  let joyCenter = null, joyTouchId = null;
 
   joyZone.addEventListener('touchstart', (e) => {
     if (game.isEditingHud) return;
     e.preventDefault();
+    game.stopRunForFire = false;
     const t = e.changedTouches[0];
     joyTouchId = t.identifier;
     const r = joyZone.getBoundingClientRect();
@@ -189,22 +213,25 @@ export function initControls() {
   joyZone.addEventListener('touchmove', (e) => {
     if (game.isEditingHud || !joyCenter) return;
     e.preventDefault();
-    for (const t of e.changedTouches) {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
       if (t.identifier === joyTouchId) {
         let dx = t.clientX - joyCenter.x, dy = t.clientY - joyCenter.y;
         const dist = Math.hypot(dx, dy);
+        if (dist > 6) game.stopRunForFire = false;
         joyInput.isSprinting = dist > 32;
         if (dist > 40) { dx = (dx / dist) * 40; dy = (dy / dist) * 40; }
-        joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+        joyKnob.style.transform = `translate3d(${dx}px,${dy}px,0)`;
         joyInput.x = dx / 40; joyInput.y = dy / 40;
       }
     }
   }, { passive: false });
 
   const resetJoy = (e) => {
-    for (const t of e.changedTouches) {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
       if (t.identifier === joyTouchId) {
-        joyTouchId = null; joyKnob.style.transform = 'translate(0,0)';
+        joyTouchId = null; joyKnob.style.transform = 'translate3d(0,0,0)';
         joyInput.x = 0; joyInput.y = 0; joyInput.isSprinting = false;
       }
     }
@@ -212,18 +239,131 @@ export function initControls() {
   joyZone.addEventListener('touchend', resetJoy);
   joyZone.addEventListener('touchcancel', resetJoy);
 
+  // Mobile Sprint & Jump
+  const mSprintBtn = document.getElementById('mSprint');
+  mSprintBtn.addEventListener('touchstart', (e) => {
+    if (game.isEditingHud) return;
+    e.preventDefault();
+    game.stopRunForFire = false;
+    game.manualSprint = !game.manualSprint;
+    mSprintBtn.classList.toggle('active', game.manualSprint);
+  }, { passive: false });
+
+  const mJumpBtn = document.getElementById('mJump');
+  const handleMobileJump = (e) => {
+    if (game.isEditingHud) return;
+    e.preventDefault(); e.stopPropagation();
+    if (player.isGrounded) {
+      game.stopRunForFire = false;
+      player.velY = 3.2; player.isGrounded = false; player.isCrouching = false; stanceText.textContent = 'STAND';
+    }
+  };
+  mJumpBtn.addEventListener('touchstart', handleMobileJump, { passive: false });
+  mJumpBtn.addEventListener('click', handleMobileJump);
+
+  // Free Fire Draggable Firing (#mFire)
+  const mFireBtn = document.getElementById('mFire');
+  let fireTouchId = null, lastFireTouch = null;
+
+  mFireBtn.addEventListener('touchstart', (e) => {
+    if (game.isEditingHud) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = e.changedTouches[0];
+    fireTouchId = t.identifier;
+    lastFireTouch = { x: t.clientX, y: t.clientY };
+    mFireBtn.classList.add('firing');
+    triggerFireAction();
+  }, { passive: false });
+
+  mFireBtn.addEventListener('touchmove', (e) => {
+    if (game.isEditingHud || !lastFireTouch || !player.isPlaying) return;
+    e.preventDefault(); e.stopPropagation();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === fireTouchId) {
+        const sens = (player.isScoped ? 0.0032 : 0.0062) * game.lookSensitivity;
+        player.yaw -= (t.clientX - lastFireTouch.x) * sens;
+        player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch - (t.clientY - lastFireTouch.y) * sens));
+        lastFireTouch = { x: t.clientX, y: t.clientY };
+        if (player.mouseDown && canPlayerFireNow()) tryShoot();
+      }
+    }
+  }, { passive: false });
+
+  const stopFireTouch = (e) => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === fireTouchId) {
+        fireTouchId = null; lastFireTouch = null; player.mouseDown = false; mFireBtn.classList.remove('firing');
+      }
+    }
+  };
+  mFireBtn.addEventListener('touchend', stopFireTouch);
+  mFireBtn.addEventListener('touchcancel', stopFireTouch);
+
+  // Free Fire Draggable Gloo Wall Deployment (#mGloo)
+  const mGlooBtn = document.getElementById('mGloo');
+  let glooTouchId = null, lastGlooTouch = null;
+
+  mGlooBtn.addEventListener('touchstart', (e) => {
+    if (game.isEditingHud) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = e.changedTouches[0];
+    glooTouchId = t.identifier;
+    lastGlooTouch = { x: t.clientX, y: t.clientY };
+    mGlooBtn.classList.add('active');
+    beginGlooDrag();
+  }, { passive: false });
+
+  mGlooBtn.addEventListener('touchmove', (e) => {
+    if (game.isEditingHud || !game.isDraggingGloo || !lastGlooTouch) return;
+    e.preventDefault(); e.stopPropagation();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === glooTouchId) {
+        const dx = t.clientX - lastGlooTouch.x;
+        const dy = t.clientY - lastGlooTouch.y;
+        updateGlooDragOffset(dx, dy);
+        lastGlooTouch = { x: t.clientX, y: t.clientY };
+      }
+    }
+  }, { passive: false });
+
+  const endGlooTouch = (e) => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === glooTouchId) {
+        glooTouchId = null;
+        lastGlooTouch = null;
+        mGlooBtn.classList.remove('active');
+        finishGlooDragDeploy();
+      }
+    }
+  };
+  mGlooBtn.addEventListener('touchend', endGlooTouch);
+  mGlooBtn.addEventListener('touchcancel', () => {
+    glooTouchId = null; lastGlooTouch = null; mGlooBtn.classList.remove('active'); cancelGlooDrag();
+  });
+
+  // Free-Look Aim Drag on Screen (Ignores touches claimed by joystick, fire, or gloo)
+  let lastTouchAim = null, aimTouchId = null;
+
   window.addEventListener('touchstart', (e) => {
     if (game.isEditingHud || player.inLobby || !player.isPlaying) return;
     if (e.target.closest('button, input, #joyZone, .w-slot, .ff-modal-box, #lootReplacePrompt')) return;
     if (aimTouchId !== null) return;
-    const t = e.changedTouches[0];
-    aimTouchId = t.identifier;
-    lastTouchAim = { x: t.clientX, y: t.clientY };
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier !== joyTouchId && t.identifier !== fireTouchId && t.identifier !== glooTouchId) {
+        aimTouchId = t.identifier;
+        lastTouchAim = { x: t.clientX, y: t.clientY };
+        break;
+      }
+    }
   }, { passive: true });
 
   window.addEventListener('touchmove', (e) => {
     if (game.isEditingHud || player.inLobby || !player.isPlaying || aimTouchId === null || !lastTouchAim) return;
-    for (const t of e.changedTouches) {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
       if (t.identifier === aimTouchId) {
         e.preventDefault();
         const sens = (player.isScoped ? 0.003 : 0.0065) * game.lookSensitivity;
@@ -234,65 +374,20 @@ export function initControls() {
     }
   }, { passive: false });
 
-  const stopAimTouch = (e) => { for (const t of e.changedTouches) { if (t.identifier === aimTouchId) { aimTouchId = null; lastTouchAim = null; } } };
+  const stopAimTouch = (e) => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === aimTouchId) { aimTouchId = null; lastTouchAim = null; }
+    }
+  };
   window.addEventListener('touchend', stopAimTouch);
   window.addEventListener('touchcancel', stopAimTouch);
 
-  const mSprintBtn = document.getElementById('mSprint');
-  mSprintBtn.addEventListener('touchstart', (e) => {
-    if (game.isEditingHud) return;
-    e.preventDefault(); game.manualSprint = !game.manualSprint;
-    mSprintBtn.classList.toggle('active', game.manualSprint);
-  }, { passive: false });
-
-  const mFireBtn = document.getElementById('mFire');
-  let fireTouchId = null, lastFireTouch = null;
-
-  mFireBtn.addEventListener('touchstart', (e) => {
-    if (game.isEditingHud) return;
-    e.preventDefault();
-    const t = e.changedTouches[0];
-    fireTouchId = t.identifier; lastFireTouch = { x: t.clientX, y: t.clientY };
-    player.mouseDown = true; mFireBtn.classList.add('firing'); tryShoot();
-  }, { passive: false });
-
-  mFireBtn.addEventListener('touchmove', (e) => {
-    if (game.isEditingHud || !lastFireTouch || !player.isPlaying) return;
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-      if (t.identifier === fireTouchId) {
-        const sens = (player.isScoped ? 0.0032 : 0.0062) * game.lookSensitivity;
-        player.yaw -= (t.clientX - lastFireTouch.x) * sens;
-        player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch - (t.clientY - lastFireTouch.y) * sens));
-        lastFireTouch = { x: t.clientX, y: t.clientY };
-      }
-    }
-  }, { passive: false });
-
-  const stopFireTouch = (e) => {
-    for (const t of e.changedTouches) {
-      if (t.identifier === fireTouchId) { fireTouchId = null; lastFireTouch = null; player.mouseDown = false; mFireBtn.classList.remove('firing'); }
-    }
-  };
-  mFireBtn.addEventListener('touchend', stopFireTouch);
-  mFireBtn.addEventListener('touchcancel', stopFireTouch);
-
-  const mJumpBtn = document.getElementById('mJump');
-  const handleMobileJump = (e) => {
-    if (game.isEditingHud) return;
-    e.preventDefault(); e.stopPropagation();
-    if (player.isGrounded) { player.velY = 3.2; player.isGrounded = false; player.isCrouching = false; stanceText.textContent = 'STAND'; }
-  };
-  mJumpBtn.addEventListener('touchstart', handleMobileJump, { passive: false });
-  mJumpBtn.addEventListener('click', handleMobileJump);
-
   document.getElementById('mScope').addEventListener('touchstart', (e) => { if (!game.isEditingHud) { e.preventDefault(); player.isScoped = !player.isScoped; updateScopeVisuals(); } });
   document.getElementById('mCrouch').addEventListener('touchstart', (e) => { if (!game.isEditingHud) { e.preventDefault(); player.isCrouching = !player.isCrouching; stanceText.textContent = player.isCrouching ? 'CROUCH' : 'STAND'; } });
-  document.getElementById('mGloo').addEventListener('touchstart', (e) => { if (!game.isEditingHud) { e.preventDefault(); deployGlooWall(); } });
   document.getElementById('mMed').addEventListener('touchstart', (e) => { if (!game.isEditingHud) { e.preventDefault(); startMedkit(); } });
   document.getElementById('mReload').addEventListener('touchstart', (e) => { if (!game.isEditingHud) { e.preventDefault(); WEAPONS[player.weaponIdx].ammo = WEAPONS[player.weaponIdx].mag; updateHUD(); } });
 
-  // 360° Draggable Character in Lobby (Mouse + Touch)
+  // 360° Draggable Character in Lobby
   let lobbyDragging = false;
   let lastLobbyX = 0;
 

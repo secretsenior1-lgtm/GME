@@ -21,6 +21,78 @@ const killFeed = document.getElementById('killFeed');
 const miniCtx = document.getElementById('minimap').getContext('2d');
 const overlayEl = document.getElementById('overlay');
 
+// ================= LIVE DRAGGABLE GLOO WALL PREVIEW =================
+let glooGhost = null;
+
+function ensureGlooGhost() {
+  if (!glooGhost) {
+    glooGhost = buildTacticalGlooWallModel();
+    glooGhost.traverse((child) => {
+      if (child.isMesh && child.material) {
+        child.material = child.material.clone();
+        child.material.transparent = true;
+        child.material.opacity = 0.52;
+        child.material.depthWrite = false;
+      }
+    });
+    battleMap.add(glooGhost);
+  }
+  glooGhost.visible = true;
+}
+
+export function beginGlooDrag() {
+  if (!player.isPlaying || player.inLobby) return;
+  game.isDraggingGloo = true;
+  game.glooPreviewYaw = player.yaw;
+  game.glooPreviewDist = 2.5;
+  ensureGlooGhost();
+  updateGlooGhostTransform();
+}
+
+export function updateGlooDragOffset(dx, dy) {
+  if (!game.isDraggingGloo) return;
+  game.glooPreviewYaw -= dx * 0.008;
+  game.glooPreviewDist = Math.max(1.6, Math.min(4.8, game.glooPreviewDist - dy * 0.012));
+  updateGlooGhostTransform();
+}
+
+export function updateGlooGhostTransform() {
+  if (!glooGhost || !game.isDraggingGloo) return;
+  const fwdX = -Math.sin(game.glooPreviewYaw);
+  const fwdZ = -Math.cos(game.glooPreviewYaw);
+  const px = clampToMapX(player.pos.x + fwdX * game.glooPreviewDist);
+  const pz = clampToMapZ(player.pos.z + fwdZ * game.glooPreviewDist);
+  glooGhost.position.set(px, player.pos.y, pz);
+  glooGhost.rotation.y = game.glooPreviewYaw + Math.PI;
+}
+
+export function cancelGlooDrag() {
+  game.isDraggingGloo = false;
+  if (glooGhost) glooGhost.visible = false;
+}
+
+export function finishGlooDragDeploy() {
+  if (!game.isDraggingGloo) return;
+  const yaw = game.glooPreviewYaw;
+  const dist = game.glooPreviewDist;
+  cancelGlooDrag();
+  if (!player.isPlaying) return;
+
+  playTone('sine', 220, 620, 0.14);
+  const fwdX = -Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+  const px = clampToMapX(player.pos.x + fwdX * dist);
+  const pz = clampToMapZ(player.pos.z + fwdZ * dist);
+
+  const glooGroup = buildTacticalGlooWallModel();
+  glooGroup.position.set(px, player.pos.y, pz);
+  glooGroup.rotation.y = yaw + Math.PI;
+  battleMap.add(glooGroup);
+  glooWalls.push({ mesh: glooGroup, hp: 100 });
+  if (glooWalls.length > 25) battleMap.remove(glooWalls.shift().mesh);
+  updateHUD();
+}
+
 export function hasMovementInput() {
   if (keys['KeyW'] || keys['KeyS'] || keys['KeyA'] || keys['KeyD']) return true;
   if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) return true;
@@ -29,7 +101,6 @@ export function hasMovementInput() {
 }
 
 export function canPlayerFireNow() {
-  // Never fire while running on the ground; allowed while stationary, crouching, or running in mid-air (jumping)
   if (player.isGrounded && hasMovementInput()) return false;
   return true;
 }
@@ -159,7 +230,8 @@ export function spawnGroundLoot() {
     { type: 'coin', label: 'FF COINS', color: 0xffd600 }
   ];
 
-  for (let i = 0; i < 35; i++) {
+  const count = game.mobileMode ? 24 : 35;
+  for (let i = 0; i < count; i++) {
     const def = types[i % types.length];
     const angle = Math.random() * Math.PI * 2;
     const dist = 4 + Math.random() * 48;
@@ -260,6 +332,7 @@ export function damageGlooWall(hitObj, dmg) {
 }
 
 export function endGame(won) {
+  cancelGlooDrag();
   player.isGameOver = true;
   player.isPlaying = false;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -271,6 +344,7 @@ export function endGame(won) {
 }
 
 export function resetGame() {
+  cancelGlooDrag();
   placePlayerAtMapCenter();
   player.yaw = 0; player.modelYaw = 0; player.pitch = 0;
   player.hp = 200; player.kills = 0; player.medCount = 2;
@@ -294,7 +368,6 @@ export function tryShoot() {
   const w = WEAPONS[player.weaponIdx];
   if (now - player.lastShot < w.rate || w.ammo <= 0 || player.hp <= 0) return;
 
-  // If running on ground, stop running into stable position instead of firing while running
   if (player.isGrounded && hasMovementInput()) {
     game.stopRunForFire = true;
     game.manualSprint = false;
@@ -395,6 +468,7 @@ export function updateLoot(now) {
 }
 
 export function updateBots(dt, now, frameCount) {
+  const groundCheckStride = game.mobileMode ? 14 : 8;
   bots.forEach((b, idx) => {
     if (b.hp <= 0) return;
     const bPos = b.model.group.position;
@@ -403,7 +477,7 @@ export function updateBots(dt, now, frameCount) {
     const dirToPlayer = toP.clone().normalize();
     const sideDir = new THREE.Vector3(-dirToPlayer.z, 0, dirToPlayer.x);
 
-    if ((frameCount + idx) % 8 === 0) {
+    if ((frameCount + idx) % groundCheckStride === 0) {
       const bgY = getGroundHeightFast(bPos.x, bPos.z, bPos.y);
       if (bgY !== null) bPos.y = bgY;
     }

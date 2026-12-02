@@ -12,7 +12,7 @@ const savedSens = Number(localStorage.getItem('ff_look_sens'));
 export const game = {
   sfxEnabled: true,
   mobileMode: isTouchDevice,
-  ultraGraphics: true,
+  ultraGraphics: !isTouchDevice,
   safeZoneEnabled: true,
   lookSensitivity: Number.isFinite(savedSens) && savedSens > 0 ? savedSens : 1.99,
   allAssetsReady: false,
@@ -21,6 +21,9 @@ export const game = {
   manualSprint: false,
   stopRunForFire: false,
   fireAnimTimer: 0,
+  isDraggingGloo: false,
+  glooPreviewYaw: 0,
+  glooPreviewDist: 2.5,
   isEditingHud: false,
   currentSquadType: 'solo',
   squadMembersState: [null, null, null],
@@ -115,8 +118,7 @@ export function lerpAngle(a, b, t) {
 
 export function applyCharacterScale(group, inLobby) {
   if (!group) return;
-  const s = inLobby ? 1.0 : 1.0;
-  group.scale.set(s, s, s);
+  group.scale.set(1.0, 1.0, 1.0);
 }
 
 export function setSensitivity(val) {
