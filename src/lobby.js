@@ -1,9 +1,12 @@
-export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSquadMembers, toggleSound, toggleMobile, toggleGraphics }) {
+export function initLobby({
+  playerModel, WEAPONS, startMatch, applySquad, setSquadMembers,
+  toggleSound, toggleMobile, toggleGraphics, toggleSafeZone, getSensitivity, setSensitivity
+}) {
   const state = {
     coins: 25387,
     diamonds: 400,
     squad: 'solo',
-    squadMembers: [null, null, null], // Teammate slots 0, 1, 2 (null = empty transparent slot)
+    squadMembers: [null, null, null],
     selectedMode: { name: 'BR-RANKED', map: 'Bermuda', bots: 8 },
     equippedOutfit: 0x1e88e5,
     equippedGunSkin: { 'AK-47': 0x222222, 'M1887': 0x5d4037, 'AWM': 0x2e7d32 },
@@ -74,7 +77,6 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
   function assignFriendToSlot(friend, preferredSlot = null) {
     const maxSlots = state.squad === 'solo' ? 0 : state.squad === 'duo' ? 1 : 3;
     if (maxSlots === 0) {
-      // Automatically switch to DUO if inviting while in SOLO
       state.squad = 'duo';
       document.querySelectorAll('#squadSwitch .sq-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.squad === 'duo');
@@ -89,10 +91,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
     if (idx === null || idx >= allowed || state.squadMembers[idx]) {
       idx = state.squadMembers.findIndex((m, i) => i < allowed && !m);
     }
-    if (idx === -1) {
-      showToast('Squad is full!');
-      return;
-    }
+    if (idx === -1) { showToast('Squad is full!'); return; }
     friend.invited = true;
     state.squadMembers[idx] = { name: friend.name, uid: friend.uid };
     syncSquadVisuals();
@@ -100,10 +99,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
     showToast(`${friend.name} joined your squad!`);
   }
 
-  window.openInviteForSlot = (slotIdx) => {
-    openFriendListModal(slotIdx);
-  };
-
+  window.openInviteForSlot = (slotIdx) => openFriendListModal(slotIdx);
   window.removeSquadMember = (slotIdx) => {
     const removed = state.squadMembers[slotIdx];
     if (removed) {
@@ -116,7 +112,6 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
     }
   };
 
-  // ================= SOLO / DUO / SQUAD SWITCHING =================
   const squadBtns = document.querySelectorAll('#squadSwitch .sq-btn');
   squadBtns.forEach((btn) => {
     btn.onclick = () => {
@@ -129,7 +124,6 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
     };
   });
 
-  // ================= 1. DIAMOND TOP-UP =================
   const diamondPacks = [
     { id: 'p1', amount: 100, bonus: '+10 Bonus', price: '₹80' },
     { id: 'p2', amount: 310, bonus: '+30 Bonus', price: '₹250' },
@@ -147,21 +141,16 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
         <small style="color:#00e5ff">${p.bonus}</small>
         <button class="ff-action-btn dia-btn" data-pack="${p.id}">BUY ${p.price}</button>
       </div>`).join('');
-    openModal('DIAMOND TOP-UP STORE', `
-      <p style="font-size:12px;color:#aaa;margin-bottom:12px;">Select a Diamond pack to purchase (Test Mode — instant credit):</p>
-      <div class="ff-grid">${cards}</div>
-    `);
+    openModal('DIAMOND TOP-UP STORE', `<div class="ff-grid">${cards}</div>`);
     modalBody.querySelectorAll('[data-pack]').forEach((btn) => {
       btn.onclick = () => {
         const pack = diamondPacks.find((x) => x.id === btn.dataset.pack);
-        state.diamonds += pack.amount;
-        updateUI();
+        state.diamonds += pack.amount; updateUI();
         showToast(`Purchase Successful! +${pack.amount} 💎 added (${pack.price})`);
       };
     });
   }
 
-  // ================= 2. STORE =================
   const storeItems = [
     { id: 'criminal', name: 'Red Criminal Bundle', color: 0xd50000, currency: 'diamonds', price: 250 },
     { id: 'sakura', name: 'Sakura Elite Bundle', color: 0xff80ab, currency: 'diamonds', price: 300 },
@@ -187,19 +176,16 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
       btn.onclick = () => {
         const item = storeItems.find((i) => i.id === btn.dataset.buy);
         if (state[item.currency] < item.price) {
-          showToast(item.currency === 'diamonds' ? 'Not enough Diamonds! Click + to Top-Up.' : 'Not enough Token Coins!');
+          showToast(item.currency === 'diamonds' ? 'Not enough Diamonds!' : 'Not enough Coins!');
           return;
         }
         state[item.currency] -= item.price;
         state.ownedOutfits.push({ id: item.id, name: item.name, color: item.color });
-        updateUI();
-        showToast(`Purchased ${item.name}! Equip in VAULT.`);
-        openStore();
+        updateUI(); showToast(`Purchased ${item.name}! Equip in VAULT.`); openStore();
       };
     });
   }
 
-  // ================= 3. VAULT =================
   function openVault() {
     const cards = state.ownedOutfits.map((o) => {
       const eq = state.equippedOutfit === o.color;
@@ -217,18 +203,16 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
         state.equippedOutfit = col;
         if (playerModel.group) {
           playerModel.group.traverse((child) => {
-            if (child.isMesh && child.material && child.material.color) {
+            if (child.isMesh && child.material && child.material.color && !child.userData.isWeapon) {
               child.material.color.setHex(col);
             }
           });
         }
-        showToast('Outfit Equipped!');
-        openVault();
+        showToast('Outfit Equipped!'); openVault();
       };
     });
   }
 
-  // ================= 4. WEAPONS =================
   function openWeapons() {
     const cards = state.ownedGunSkins.map((s) => {
       const eq = state.equippedGunSkin[s.weapon] === s.color;
@@ -247,13 +231,11 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
         state.equippedGunSkin[s.weapon] = s.color;
         const w = WEAPONS.find((x) => x.name === s.weapon);
         if (w) w.color = s.color;
-        showToast(`${s.name} Equipped!`);
-        openWeapons();
+        showToast(`${s.name} Equipped!`); openWeapons();
       };
     });
   }
 
-  // ================= 5. EVENTS & MISSIONS =================
   function openEvents() {
     const evs = [
       { id: 'e1', title: '4-Day Login Streak', reward: '🪙 2,000 Coins', fn: () => (state.coins += 2000) },
@@ -273,8 +255,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
       btn.onclick = () => {
         const ev = evs.find((x) => x.id === btn.dataset.ev);
         ev.fn(); state.claimedEvents[ev.id] = true; updateUI();
-        showToast(`Event Reward Claimed: ${ev.reward}`);
-        openEvents();
+        showToast(`Event Reward Claimed: ${ev.reward}`); openEvents();
       };
     });
   }
@@ -296,13 +277,11 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
       btn.onclick = () => {
         const m = list.find((x) => x.id === btn.dataset.mis);
         state.coins += m.amt; state.claimedMissions[m.id] = true; updateUI();
-        showToast(`Claimed ${m.reward}`);
-        openMissions();
+        showToast(`Claimed ${m.reward}`); openMissions();
       };
     });
   }
 
-  // ================= 6. PRESET =================
   function openPreset() {
     const skills = ['ALOK (Drop the Beat)', 'K (Master of All)', 'CHRONO (Time Turner)', 'TATSUYA (Rebel Rush)'];
     openModal('PRESET — CHARACTER SKILL & LOADOUT', `
@@ -317,15 +296,10 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
       `).join('')}</div>
     `);
     modalBody.querySelectorAll('[data-sk]').forEach((btn) => {
-      btn.onclick = () => {
-        state.preset.skill = btn.dataset.sk;
-        showToast(`Skill switched to ${state.preset.skill}`);
-        openPreset();
-      };
+      btn.onclick = () => { state.preset.skill = btn.dataset.sk; showToast(`Skill switched to ${state.preset.skill}`); openPreset(); };
     });
   }
 
-  // ================= 7. MAIL BOX =================
   function openMail() {
     openModal('MAIL BOX', `<div class="ff-list">${state.mails.map((m) => `
       <div class="ff-row">
@@ -338,13 +312,11 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
       btn.onclick = () => {
         const m = state.mails.find((x) => x.id === btn.dataset.mail);
         state[m.reward] += m.amount; m.claimed = true; updateUI();
-        showToast(`Claimed ${m.amount} Coins from Mail!`);
-        openMail();
+        showToast(`Claimed ${m.amount} Coins from Mail!`); openMail();
       };
     });
   }
 
-  // ================= 8. FRIENDS & INVITE =================
   function renderFriends() {
     const el = document.getElementById('friendList');
     el.innerHTML = state.friends.map((f, idx) => `
@@ -356,9 +328,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
         </div>
       </div>`).join('');
     el.querySelectorAll('[data-inv]').forEach((item) => {
-      item.onclick = () => {
-        assignFriendToSlot(state.friends[item.dataset.inv]);
-      };
+      item.onclick = () => assignFriendToSlot(state.friends[item.dataset.inv]);
     });
     updateUI();
   }
@@ -370,17 +340,14 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
         <button class="ff-action-btn ${f.invited ? 'owned' : 'gold-btn'}" data-finv="${idx}">${f.invited ? 'IN SQUAD' : '+ INVITE'}</button>
       </div>`).join('')}</div>`);
     modalBody.querySelectorAll('[data-finv]').forEach((btn) => {
-      btn.onclick = () => {
-        assignFriendToSlot(state.friends[btn.dataset.finv], targetSlot);
-        modal.style.display = 'none';
-      };
+      btn.onclick = () => { assignFriendToSlot(state.friends[btn.dataset.finv], targetSlot); modal.style.display = 'none'; };
     });
   }
 
   function openAddFriendModal() {
     openModal('ADD FRIEND', `
       <div class="ff-list">
-        <p style="font-size:13px;color:#ccc;">Enter a Player Nickname or UID to send a friend request:</p>
+        <p style="font-size:13px;color:#ccc;">Enter a Player Nickname or UID:</p>
         <input id="newFriendInput" class="ff-input" type="text" placeholder="e.g. CYBER_KING or 1246889977" maxlength="16" />
         <button class="ff-action-btn gold-btn" id="confirmAddFriend">ADD FRIEND</button>
       </div>
@@ -388,14 +355,8 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
     document.getElementById('confirmAddFriend').onclick = () => {
       const val = document.getElementById('newFriendInput').value.trim();
       if (!val) return showToast('Enter a name or UID!');
-      state.friends.unshift({
-        name: val.toUpperCase(),
-        uid: Math.floor(10000000 + Math.random() * 89999999).toString(),
-        status: 'Online',
-        invited: false
-      });
-      renderFriends();
-      modal.style.display = 'none';
+      state.friends.unshift({ name: val.toUpperCase(), uid: Math.floor(10000000 + Math.random() * 89999999).toString(), status: 'Online', invited: false });
+      renderFriends(); modal.style.display = 'none';
       showToast(`${val.toUpperCase()} added to your Friend List!`);
     };
   }
@@ -407,7 +368,6 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
     drawerBtn.textContent = collapsed ? '◀' : '▶';
   };
 
-  // ================= 9. MODE SELECTOR & SETTINGS =================
   function openModeSelector() {
     const modes = [
       { name: 'BR-RANKED', map: 'Bermuda', bots: 8 },
@@ -423,20 +383,31 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
         </button>
       </div>`).join('')}</div>`);
     modalBody.querySelectorAll('[data-mode]').forEach((btn) => {
-      btn.onclick = () => {
-        state.selectedMode = modes.find((x) => x.name === btn.dataset.mode);
-        updateUI();
-        modal.style.display = 'none';
-      };
+      btn.onclick = () => { state.selectedMode = modes.find((x) => x.name === btn.dataset.mode); updateUI(); modal.style.display = 'none'; };
     });
   }
 
   function openSettings() {
+    const curSens = Math.round((getSensitivity ? getSensitivity() : 1) * 100);
     openModal('SETTINGS', `<div class="ff-list">
+      <div class="ff-row">
+        <div><b>Screen Sensitivity: <span id="setSensVal">${curSens}%</span></b></div>
+        <input type="range" id="setSensSlider" min="20" max="250" value="${curSens}" style="width:150px;" />
+      </div>
+      <div class="ff-row"><div><b>Safe Zone Shrink (Every 10s)</b></div><button class="ff-action-btn gold-btn" id="setZone">TOGGLE</button></div>
       <div class="ff-row"><div><b>Sound Effects (SFX)</b></div><button class="ff-action-btn" id="setSfx">TOGGLE</button></div>
       <div class="ff-row"><div><b>Mobile Touch Controls</b></div><button class="ff-action-btn" id="setTouch">TOGGLE</button></div>
       <div class="ff-row"><div><b>Graphics Mode (ULTRA / SMOOTH)</b></div><button class="ff-action-btn gold-btn" id="setGfx">SWITCH</button></div>
     </div>`);
+    document.getElementById('setSensSlider').oninput = (e) => {
+      const pct = Number(e.target.value);
+      document.getElementById('setSensVal').textContent = `${pct}%`;
+      if (setSensitivity) setSensitivity(pct / 100);
+    };
+    document.getElementById('setZone').onclick = () => {
+      const on = toggleSafeZone ? toggleSafeZone() : true;
+      showToast(`Safe Zone Shrink: ${on ? 'ON' : 'OFF'}`);
+    };
     document.getElementById('setSfx').onclick = () => { toggleSound(); showToast('Sound toggled'); };
     document.getElementById('setTouch').onclick = () => { toggleMobile(); showToast('Touch HUD toggled'); };
     document.getElementById('setGfx').onclick = () => { const mode = toggleGraphics(); showToast(`Graphics set to ${mode}`); };
@@ -456,10 +427,7 @@ export function initLobby({ playerModel, WEAPONS, startMatch, applySquad, setSqu
   document.getElementById('btnSettings').onclick = openSettings;
   document.getElementById('btnModeCard').onclick = openModeSelector;
   document.getElementById('startMatchBtn').onclick = () => {
-    if (document.getElementById('startMatchBtn').disabled) {
-      showToast('Please download the map first!');
-      return;
-    }
+    if (document.getElementById('startMatchBtn').disabled) { showToast('Please download the map first!'); return; }
     startMatch(state.selectedMode.bots);
   };
 

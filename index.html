@@ -18,15 +18,12 @@
 
     <!-- ================= MAIN LOBBY ================= -->
     <div id="lobby">
-      <!-- 3D-PROJECTED HEAD NAMEPLATES & + INVITE FRIENDS -->
       <div id="lobbyNameplates"></div>
 
       <div class="ff-top-bar">
         <div class="ff-top-left">
           <div class="ff-profile">
-            <div class="ff-avatar">
-              <span>1</span>
-            </div>
+            <div class="ff-avatar"><span>1</span></div>
             <div class="ff-profile-info">
               <input id="playerNameInput" type="text" value="PLAYER_01" maxlength="14" />
               <div class="ff-badge-row">BRONZE I • LVL 1</div>
@@ -92,7 +89,7 @@
           </div>
 
           <div id="mapDownloadBox" style="display: none;">
-            <div id="mapProgressText">Download Map First (54 MB)</div>
+            <div id="mapProgressText">Download Map Once to Play</div>
             <div class="map-progress-track">
               <div id="mapProgressFill"></div>
             </div>
@@ -128,6 +125,12 @@
     <div id="overlay" style="display: none;">
       <h1 id="overlayTitle">PAUSED</h1>
       <p id="overlaySub">Click Resume to jump back in</p>
+
+      <div class="pause-sens-box">
+        <label for="sensSliderPause">Screen Sensitivity: <span id="sensValPause">100%</span></label>
+        <input type="range" id="sensSliderPause" min="20" max="250" value="100" />
+      </div>
+
       <div class="overlay-btns">
         <button id="playBtn">RESUME</button>
         <button id="customHudBtn" class="hud-edit-btn">⚙ CUSTOM HUD</button>
@@ -160,7 +163,7 @@
       <div class="top-bar">
         <div class="stat">ALIVE: <span id="aliveCount">9</span></div>
         <div class="stat">KILLS: <span id="killCount">0</span></div>
-        <div class="stat zone-warn" id="zoneStatus">SAFE ZONE</div>
+        <div class="stat zone-warn" id="zoneStatus">ZONE: 10s</div>
         <button id="hudPauseBtn" class="hud-pause-btn" title="Pause / Settings">⏸</button>
       </div>
 
@@ -169,11 +172,14 @@
       <div id="hitMarker"></div>
       <div id="damageContainer"></div>
 
-      <!-- AIRPLANE / PARACHUTE CONTROLS -->
-      <div id="airdropControls" style="display: none;">
-        <div id="altitudeText">ALTITUDE: 25m</div>
-        <button id="ejectBtn" class="air-btn">🪂 JUMP</button>
-        <button id="chuteBtn" class="air-btn" style="display: none;">☂ OPEN CHUTE</button>
+      <!-- 2-GUN REPLACE PROMPT -->
+      <div id="lootReplacePrompt" style="display: none;">
+        <div id="replaceTitle">Replace a gun with AWM?</div>
+        <div class="replace-btns">
+          <button type="button" id="replaceSlot0" class="rep-btn">1: AK-47</button>
+          <button type="button" id="replaceSlot1" class="rep-btn">2: M1887</button>
+          <button type="button" id="replaceCancel" class="rep-btn cancel">CANCEL</button>
+        </div>
       </div>
 
       <div id="healBarBox">
@@ -204,8 +210,7 @@
           </div>
           <div class="weapon-slots">
             <button type="button" class="w-slot active" id="slot0">1: AK-47</button>
-            <button type="button" class="w-slot" id="slot1">2: M1887</button>
-            <button type="button" class="w-slot" id="slot2">3: AWM</button>
+            <button type="button" class="w-slot" id="slot1">2: EMPTY</button>
           </div>
         </div>
       </div>
