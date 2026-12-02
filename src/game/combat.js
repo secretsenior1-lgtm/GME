@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  WEAPONS, game, player, playerModel, spawnAnchor, zoneState,
+  WEAPONS, game, player, playerModel, keys, joyInput, spawnAnchor, zoneState,
   glooWalls, mapSurfaces, lootItems, bots, playTone
 } from './state.js';
 import {
@@ -20,6 +20,19 @@ const damageContainer = document.getElementById('damageContainer');
 const killFeed = document.getElementById('killFeed');
 const miniCtx = document.getElementById('minimap').getContext('2d');
 const overlayEl = document.getElementById('overlay');
+
+export function hasMovementInput() {
+  if (keys['KeyW'] || keys['KeyS'] || keys['KeyA'] || keys['KeyD']) return true;
+  if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) return true;
+  if (game.manualSprint) return true;
+  return false;
+}
+
+export function canPlayerFireNow() {
+  // Never fire while running on the ground; allowed while stationary, crouching, or running in mid-air (jumping)
+  if (player.isGrounded && hasMovementInput()) return false;
+  return true;
+}
 
 // ================= 2-GUN REPLACE PROMPT =================
 const lootReplacePrompt = document.getElementById('lootReplacePrompt');
@@ -263,6 +276,8 @@ export function resetGame() {
   player.hp = 200; player.kills = 0; player.medCount = 2;
   player.slots = [0, null]; player.activeSlot = 0; player.weaponIdx = 0;
   player.isGameOver = false;
+  game.stopRunForFire = false;
+  game.fireAnimTimer = 0;
   closeReplacePrompt();
 
   WEAPONS.forEach((w) => (w.ammo = w.mag));
@@ -278,8 +293,20 @@ export function tryShoot() {
   const now = performance.now() / 1000;
   const w = WEAPONS[player.weaponIdx];
   if (now - player.lastShot < w.rate || w.ammo <= 0 || player.hp <= 0) return;
+
+  // If running on ground, stop running into stable position instead of firing while running
+  if (player.isGrounded && hasMovementInput()) {
+    game.stopRunForFire = true;
+    game.manualSprint = false;
+    joyInput.isSprinting = false;
+    const mSprint = document.getElementById('mSprint');
+    if (mSprint) mSprint.classList.remove('active');
+    return;
+  }
+
   if (player.isHealing) cancelMedkit();
 
+  game.fireAnimTimer = Math.max(0.18, w.rate + 0.08);
   player.modelYaw = player.yaw;
   if (playerModel.group) playerModel.group.rotation.y = player.modelYaw;
   player.lastShot = now; w.ammo--; updateHUD();
@@ -327,7 +354,6 @@ export function tryShoot() {
   }
 }
 
-// ================= PER-FRAME LOOT, BOTS & MINIMAP =================
 export function updateLoot(now) {
   if (pendingGunLoot && player.pos.distanceTo(pendingGunLoot.mesh.position) > 2.6) closeReplacePrompt();
   for (let i = 0; i < lootItems.length; i++) {

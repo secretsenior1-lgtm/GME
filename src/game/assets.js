@@ -7,7 +7,7 @@ import { battleMap, findSafeSpawnPoint, resetSafeZone, maxAnisotropy } from './w
 const gltfLoader = new GLTFLoader();
 const fbxLoader = new FBXLoader();
 
-const ASSET_CACHE_NAME = 'ff-all-assets-v2';
+const ASSET_CACHE_NAME = 'ff-all-assets-v3';
 const MAP_URL = '/map/source/map.glb';
 
 const ANIM_SPECS = [
@@ -17,7 +17,10 @@ const ANIM_SPECS = [
   { key: 'crouchIdle', url: '/models/animations/crouch_stable.fbx' },
   { key: 'crouchWalk', url: '/models/animations/crouch_walk.fbx' },
   { key: 'stableJump', url: '/models/animations/stable_jump.fbx' },
-  { key: 'runningJump', url: '/models/animations/running_jump.fbx' }
+  { key: 'runningJump', url: '/models/animations/running_jump.fbx' },
+  { key: 'fire', url: '/models/animations/fire.fbx' },
+  { key: 'crouchFire', url: '/models/animations/crouch_fire.fbx' },
+  { key: 'jumpFire', url: '/models/animations/jump_fire.fbx' }
 ];
 
 const CUSTOM_MODEL_SPECS = [
@@ -306,7 +309,7 @@ export function initAssetSystem({ onCharacterReady, onAllReady }) {
       }
 
       if (onAllReady) onAllReady();
-      localStorage.setItem('ff_assets_cached_v2', '1');
+      localStorage.setItem('ff_assets_cached_v3', '1');
       game.allAssetsReady = true;
       mapProgressFill.style.width = '100%';
       mapProgressText.textContent = 'All Assets Ready!';
@@ -326,7 +329,7 @@ export function initAssetSystem({ onCharacterReady, onAllReady }) {
   startMatchBtn.disabled = true;
   startMatchBtn.classList.remove('start-ready');
 
-  const alreadyCached = localStorage.getItem('ff_assets_cached_v2') === '1';
+  const alreadyCached = localStorage.getItem('ff_assets_cached_v3') === '1';
   if (alreadyCached || !game.mobileMode) {
     startMatchBtn.textContent = 'LOADING...';
     downloadMapBtn.style.display = 'none';

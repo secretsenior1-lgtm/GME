@@ -7,14 +7,10 @@ import { buildRealisticLootModel } from './assets.js';
 export let lobbySlotVisuals = [];
 const lobbyNameplatesEl = document.getElementById('lobbyNameplates');
 
-// Base facing offset so Mixamo (+Z) faces forward (-Z) away from the battle camera
 const BASE_MODEL_YAW = Math.PI;
-// Adjust if crouch_walk faces the other side (try -Math.PI / 2 or Math.PI / 4)
 const CROUCH_WALK_YAW_OFFSET = Math.PI / 2;
-// Fraction of stable_jump.fbx to skip (0.35 = starts 35% into the clip)
 const STABLE_JUMP_START_RATIO = 0.35;
 
-// Strips forward/sideways (X, Z) root drift from Mixamo Hips so loops never snap back
 function makeClipInPlace(clip) {
   const cloned = clip.clone();
   cloned.tracks.forEach((track) => {
@@ -142,8 +138,8 @@ export function createCharacterInstance(color, forLobby = false, isEnemy = false
     clone.rotation.set(0, 0, 0);
     clone.traverse((child) => {
       if (child.isMesh) {
-        child.castShadow = game.ultraGraphics;
-        child.receiveShadow = game.ultraGraphics;
+        child.castShadow = !game.mobileMode && game.ultraGraphics;
+        child.receiveShadow = !game.mobileMode && game.ultraGraphics;
         if (isEnemy && child.material && child.material.color) {
           child.material = child.material.clone();
           child.material.color.lerp(new THREE.Color(0xff4444), 0.35);
@@ -152,7 +148,6 @@ export function createCharacterInstance(color, forLobby = false, isEnemy = false
       }
     });
 
-    // Dedicated pivot so animations can never override the 180° forward-facing rotation
     const modelPivot = new THREE.Group();
     modelPivot.rotation.y = BASE_MODEL_YAW;
     modelPivot.add(clone);
@@ -184,7 +179,7 @@ export function createCharacterInstance(color, forLobby = false, isEnemy = false
       if (animations[k]) {
         const cleanClip = makeClipInPlace(animations[k]);
         const act = mixer.clipAction(cleanClip);
-        if (k === 'stableJump' || k === 'runningJump') {
+        if (k === 'stableJump' || k === 'runningJump' || k === 'fire' || k === 'crouchFire' || k === 'jumpFire') {
           act.setLoop(THREE.LoopOnce, 1);
           act.clampWhenFinished = true;
         } else {
@@ -211,26 +206,52 @@ export function createCharacterInstance(color, forLobby = false, isEnemy = false
   return group;
 }
 
+// Smooth fallback recoil/stance adjustment when custom fire FBX clips aren't provided
+function applyFiringFallbackPose(group, targetKey, isFiring) {
+  if (!group || !group.userData) return;
+  const { handMount, modelPivot } = group.userData;
+  if (handMount) {
+    handMount.rotation.x = isFiring ? -0.22 : 0;
+  }
+  if (modelPivot && targetKey === 'crouchFire') {
+    modelPivot.position.y = -0.25;
+  } else if (modelPivot) {
+    modelPivot.position.y = 0;
+  }
+}
+
 export function setCharacterAnimation(group, targetKey, timeScale = 1.0) {
   if (!group || !group.userData || !group.userData.actions) return;
   const actions = group.userData.actions;
-  const chosenKey = actions[targetKey] ? targetKey : (actions.idle ? 'idle' : Object.keys(actions)[0]);
+  const isFireKey = targetKey === 'fire' || targetKey === 'crouchFire' || targetKey === 'jumpFire';
+
+  applyFiringFallbackPose(group, targetKey, isFireKey);
+
+  // If a specific firing clip isn't loaded, fall back to crouchIdle/idle while keeping the recoil pose
+  let chosenKey = targetKey;
+  if (!actions[chosenKey]) {
+    if (targetKey === 'crouchFire') chosenKey = actions.crouchIdle ? 'crouchIdle' : 'idle';
+    else if (targetKey === 'jumpFire') chosenKey = actions.stableJump ? 'stableJump' : 'idle';
+    else if (targetKey === 'fire') chosenKey = 'idle';
+  }
+  if (!actions[chosenKey]) {
+    chosenKey = actions.idle ? 'idle' : Object.keys(actions)[0];
+  }
   if (!chosenKey) return;
 
   const nextAction = actions[chosenKey];
   nextAction.timeScale = timeScale;
 
-  // Apply facing rotation on the parent pivot so it stays locked forward
   if (group.userData.modelPivot) {
     group.userData.modelPivot.rotation.y = (chosenKey === 'crouchWalk')
       ? BASE_MODEL_YAW + CROUCH_WALK_YAW_OFFSET
       : BASE_MODEL_YAW;
   }
 
-  if (group.userData.activeAnim === chosenKey) return;
+  if (group.userData.activeAnim === chosenKey && !isFireKey) return;
 
   const prevAction = group.userData.activeAnim ? actions[group.userData.activeAnim] : null;
-  const fadeDuration = (chosenKey === 'stableJump' || chosenKey === 'runningJump') ? 0.08 : 0.16;
+  const fadeDuration = (chosenKey === 'stableJump' || chosenKey === 'runningJump' || isFireKey) ? 0.06 : 0.16;
 
   nextAction.reset();
 

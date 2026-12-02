@@ -6,20 +6,21 @@ export const WEAPONS = [
   { name: 'AWM', mag: 5, ammo: 5, dmg: 150, headDmg: 300, rate: 1.15, auto: false, pellets: 1, spread: 0.001, scopeFov: 16, color: 0x2e7d32 }
 ];
 
-
-
 const isTouchDevice = 'ontouchstart' in window || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const savedSens = Number(localStorage.getItem('ff_look_sens'));
 
 export const game = {
   sfxEnabled: true,
   mobileMode: isTouchDevice,
-  ultraGraphics: true, // Enabled by default on both PC and Mobile
+  ultraGraphics: true,
   safeZoneEnabled: true,
-  lookSensitivity: Number(localStorage.getItem('ff_look_sens')) || 1.0,
+  lookSensitivity: Number.isFinite(savedSens) && savedSens > 0 ? savedSens : 1.99,
   allAssetsReady: false,
   selectedBotCount: 8,
   cachedPlayerGroundY: 0,
   manualSprint: false,
+  stopRunForFire: false,
+  fireAnimTimer: 0,
   isEditingHud: false,
   currentSquadType: 'solo',
   squadMembersState: [null, null, null],
@@ -77,10 +78,10 @@ export const customModels = {
 
 export const animations = {
   idle: null, run: null, sprint: null,
-  crouchIdle: null, crouchWalk: null, stableJump: null, runningJump: null
+  crouchIdle: null, crouchWalk: null, stableJump: null, runningJump: null,
+  fire: null, crouchFire: null, jumpFire: null
 };
 
-// ================= AUDIO & MATH HELPERS =================
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let audioCtx = null;
 

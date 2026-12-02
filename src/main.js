@@ -15,7 +15,7 @@ import {
 } from './game/characters.js';
 import {
   selectSlot, tryShoot, cancelMedkit, updateHUD, resetGame,
-  updateLoot, updateBots, drawMinimap
+  updateLoot, updateBots, drawMinimap, canPlayerFireNow
 } from './game/combat.js';
 import { initControls, updateMobileUI } from './game/controls.js';
 
@@ -120,15 +120,20 @@ function animate() {
       zoneStatusEl.className = 'stat zone-warn';
     }
 
-    // 2. Auto-Fire & Medkit
-    if (player.mouseDown && WEAPONS[player.weaponIdx].auto) tryShoot();
+    // 2. Medkit & Auto-Fire (never fires while running on ground; allowed while running in mid-air)
     if (player.isHealing) {
       player.healTimer += dt;
       document.getElementById('healFill').style.width = `${(player.healTimer / 2.5) * 100}%`;
       if (player.healTimer >= 2.5) { player.hp = Math.min(200, player.hp + 75); player.medCount--; cancelMedkit(); updateHUD(); }
     }
+    if (player.mouseDown && WEAPONS[player.weaponIdx].auto && canPlayerFireNow()) {
+      tryShoot();
+    }
+    if (game.fireAnimTimer > 0) {
+      game.fireAnimTimer = Math.max(0, game.fireAnimTimer - dt);
+    }
 
-    // 3. Player Movement & Ground-Synced Speed Calculation
+    // 3. Player Movement (stops running into stable position when fire is triggered on ground)
     let maxSpeed = 6.0;
     const isSprinting = keys['ShiftLeft'] || joyInput.isSprinting || game.manualSprint;
     if (isSprinting && !player.isCrouching && !player.isScoped && !player.isHealing) maxSpeed = 10.5;
@@ -137,13 +142,15 @@ function animate() {
     const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
     const move = new THREE.Vector3();
-    if (keys['KeyW']) move.add(forward); if (keys['KeyS']) move.sub(forward);
-    if (keys['KeyA']) move.sub(right); if (keys['KeyD']) move.add(right);
-    if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) {
-      move.addScaledVector(forward, -joyInput.y);
-      move.addScaledVector(right, joyInput.x);
-    } else if (game.manualSprint) {
-      move.add(forward);
+    if (!game.stopRunForFire) {
+      if (keys['KeyW']) move.add(forward); if (keys['KeyS']) move.sub(forward);
+      if (keys['KeyA']) move.sub(right); if (keys['KeyD']) move.add(right);
+      if (Math.abs(joyInput.x) > 0.1 || Math.abs(joyInput.y) > 0.1) {
+        move.addScaledVector(forward, -joyInput.y);
+        move.addScaledVector(right, joyInput.x);
+      } else if (game.manualSprint) {
+        move.add(forward);
+      }
     }
 
     const inputMag = Math.min(1, move.length());
@@ -162,19 +169,20 @@ function animate() {
 
       actualGroundSpeed = Math.hypot(player.pos.x - prevX, player.pos.z - prevZ) / Math.max(dt, 0.001);
 
-      if (!player.isScoped && !player.mouseDown) {
+      if (!player.isScoped && !player.mouseDown && game.fireAnimTimer <= 0) {
         player.modelYaw = lerpAngle(player.modelYaw, Math.atan2(-moveDir.x, -moveDir.z), 0.22);
       }
       const gY = getGroundHeightFast(player.pos.x, player.pos.z, player.pos.y);
       if (gY !== null) game.cachedPlayerGroundY = gY;
     }
 
-    if (player.isScoped || player.mouseDown) {
+    if (player.isScoped || player.mouseDown || game.fireAnimTimer > 0) {
       player.modelYaw = lerpAngle(player.modelYaw, player.yaw, 0.35);
     }
 
     // 4. Jump & Gravity
     if (keys['Space'] && player.isGrounded) {
+      game.stopRunForFire = false;
       player.velY = 3.2; player.isGrounded = false; player.isCrouching = false; stanceText.textContent = 'STAND';
     }
     player.velY -= 5.5 * dt;
@@ -183,11 +191,14 @@ function animate() {
       player.pos.y = game.cachedPlayerGroundY; player.velY = 0; player.isGrounded = true;
     }
 
-    // 5. Character Animations Synced to Actual Ground Speed
+    // 5. Character Animations (Stand/Crouch/Jump Firing + Ground-Synced Movement)
+    const isFiringNow = game.fireAnimTimer > 0;
     if (!player.isGrounded) {
-      setCharacterAnimation(playerModel.group, isMoving ? 'runningJump' : 'stableJump', 1.2);
+      setCharacterAnimation(playerModel.group, isFiringNow ? 'jumpFire' : (isMoving ? 'runningJump' : 'stableJump'), 1.2);
     } else if (player.isCrouching) {
-      if (actualGroundSpeed > 0.2) {
+      if (isFiringNow && actualGroundSpeed <= 0.2) {
+        setCharacterAnimation(playerModel.group, 'crouchFire', 1.0);
+      } else if (actualGroundSpeed > 0.2) {
         setCharacterAnimation(playerModel.group, 'crouchWalk', Math.max(0.7, actualGroundSpeed / 2.2));
       } else {
         setCharacterAnimation(playerModel.group, 'crouchIdle', 1.0);
@@ -199,7 +210,7 @@ function animate() {
         setCharacterAnimation(playerModel.group, 'run', Math.max(0.7, actualGroundSpeed / 4.2));
       }
     } else {
-      setCharacterAnimation(playerModel.group, 'idle', 1.0);
+      setCharacterAnimation(playerModel.group, isFiringNow ? 'fire' : 'idle', 1.0);
     }
     if (playerModel.group.userData.mixer) playerModel.group.userData.mixer.update(dt);
 
